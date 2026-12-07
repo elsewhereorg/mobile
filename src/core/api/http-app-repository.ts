@@ -85,9 +85,9 @@ export class HttpAppRepository extends HttpContentRepository implements AppRepos
   private refreshing: Promise<boolean> | null = null;
   /** This install's push token once registered, so sign-out can stop pushes to it. */
   private pushToken: string | null = null;
-  /** The registration in flight, so sign-out can wait for it instead of missing its token. */
-  private pushRegistration: Promise<unknown> | null = null;
-  /** How long sign-out waits on each push request before going ahead without it. */
+  /** Bumped on sign-out, so a push registration that lands afterwards knows to undo itself. */
+  private session = 0;
+  /** How long sign-out waits for the device-disable request before going ahead without it. */
   pushSignOutWaitMs = 3000;
 
   constructor(
@@ -161,9 +161,8 @@ export class HttpAppRepository extends HttpContentRepository implements AppRepos
 
   async signOut(): Promise<void> {
     try {
-      // Let an in-flight registration finish so its token can be disabled, but never let push hold up sign-out.
-      await settleWithin(this.pushRegistration, this.pushSignOutWaitMs);
-      this.pushRegistration = null;
+      // A registration still in flight sees the new session number and disables its own device (registerPushDevice).
+      this.session += 1;
       const pushToken = this.pushToken;
       this.pushToken = null;
       if (pushToken) {
@@ -469,14 +468,20 @@ export class HttpAppRepository extends HttpContentRepository implements AppRepos
     await this.api.post('notifications/read_all/');
   }
 
-  registerPushDevice({ token, platform, installId }: PushRegistration): Promise<{ installId: string | null }> {
-    const run = (async () => {
-      const dto = await this.api.post<PushDeviceDTO>('push-devices/', installId ? { token, platform, install_id: installId } : { token, platform });
+  async registerPushDevice({ token, platform, installId }: PushRegistration): Promise<{ installId: string | null }> {
+    const session = this.session;
+    const access = this.tokens.get();
+    const dto = await this.api.post<PushDeviceDTO>('push-devices/', installId ? { token, platform, install_id: installId } : { token, platform });
+    if (session === this.session) {
       this.pushToken = token;
-      return { installId: dto.install_id ?? null };
-    })();
-    this.pushRegistration = run.catch(() => undefined);
-    return run;
+    } else if (access) {
+      // Signed out while this was in flight. Logout only revokes the refresh token, so the access token this
+      // registration was made with still works for a few minutes: use it to switch the device off again.
+      await this.api
+        .request(`push-devices/${encodeURIComponent(token)}/`, { method: 'DELETE', headers: { Authorization: `Bearer ${access}` } })
+        .catch(() => undefined);
+    }
+    return { installId: dto.install_id ?? null };
   }
 
   /** Conversation socket with a fresh 60 s ticket per attempt and capped exponential reconnects. */

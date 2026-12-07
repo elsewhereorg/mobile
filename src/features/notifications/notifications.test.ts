@@ -39,18 +39,18 @@ describe('parsePushData', () => {
 
 describe('HttpAppRepository notifications and push', () => {
   function fake(routes: Record<string, unknown>) {
-    const calls: { method: string; path: string; body: unknown }[] = [];
+    const calls: { method: string; path: string; body: unknown; auth: string | undefined }[] = [];
     const fetchImpl: FetchLike = async (url, init) => {
       const method = init?.method ?? 'GET';
       const path = url.replace('https://api.test/api/v1/', '').split('?')[0] ?? '';
-      calls.push({ method, path, body: typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body });
+      calls.push({ method, path, body: typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body, auth: (init?.headers as Record<string, string> | undefined)?.Authorization });
       const key = `${method} ${path}`;
       if (!(key in routes)) return new Response(JSON.stringify({ detail: `no route ${key}` }), { status: 404 });
       return new Response(JSON.stringify(routes[key]), { status: 200 });
     };
     const tokens = new TokenStore();
     const repo = new HttpAppRepository(new ApiClient({ baseUrl: 'https://api.test', fetchImpl, getAccessToken: tokens.get }), tokens);
-    return { calls, repo };
+    return { calls, repo, tokens };
   }
 
   const device = { token: 'ExpoPushToken[abc]', platform: 'ios', created_at: '2026-01-01T00:00:00Z', last_seen_at: '2026-01-01T00:00:00Z' };
@@ -94,17 +94,34 @@ describe('HttpAppRepository notifications and push', () => {
     expect(order.indexOf(`DELETE push-devices/${encodeURIComponent(device.token)}/`)).toBeLessThan(order.indexOf('POST auth/logout/'));
   });
 
-  test('sign-out during an in-flight registration still stops pushes to the device', async () => {
-    const { calls, repo } = fake({
-      'POST push-devices/': device,
-      [`DELETE push-devices/${encodeURIComponent(device.token)}/`]: {},
-      'GET auth/csrf/': { csrfToken: 'c' },
-      'POST auth/logout/': {},
+  test('a registration that lands after sign-out switches its device off with the access token it started with', async () => {
+    const calls: { key: string; auth: string | undefined }[] = [];
+    let answerRegistration: () => void = () => {};
+    const registrationAnswered = new Promise<void>((resolve) => {
+      answerRegistration = resolve;
     });
+    const fetchImpl: FetchLike = async (url, init) => {
+      const key = `${init?.method ?? 'GET'} ${url.replace('https://api.test/api/v1/', '')}`;
+      calls.push({ key, auth: (init?.headers as Record<string, string> | undefined)?.Authorization });
+      if (key === 'POST push-devices/') {
+        await registrationAnswered;
+        return new Response(JSON.stringify(device), { status: 201 });
+      }
+      return new Response(JSON.stringify(key === 'GET auth/csrf/' ? { csrfToken: 'c' } : {}), { status: 200 });
+    };
+    const tokens = new TokenStore();
+    tokens.set('jwt-1');
+    const repo = new HttpAppRepository(new ApiClient({ baseUrl: 'https://api.test', fetchImpl, getAccessToken: tokens.get }), tokens);
+
     const registering = repo.registerPushDevice({ token: device.token, platform: 'ios', installId: null });
     await repo.signOut();
+    expect(tokens.get()).toBeNull();
+    expect(calls.some((c) => c.key.startsWith('DELETE'))).toBe(false);
+
+    answerRegistration();
     await registering;
-    expect(calls.map((c) => `${c.method} ${c.path}`)).toContain(`DELETE push-devices/${encodeURIComponent(device.token)}/`);
+    const disable = calls.find((c) => c.key.startsWith('DELETE'));
+    expect(disable).toEqual({ key: `DELETE push-devices/${encodeURIComponent(device.token)}/`, auth: 'Bearer jwt-1' });
   });
 
   test('a registration that never answers does not block sign-out', async () => {
