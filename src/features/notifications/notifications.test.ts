@@ -107,6 +107,24 @@ describe('HttpAppRepository notifications and push', () => {
     expect(calls.map((c) => `${c.method} ${c.path}`)).toContain(`DELETE push-devices/${encodeURIComponent(device.token)}/`);
   });
 
+  test('a registration that never answers does not block sign-out', async () => {
+    const calls: string[] = [];
+    const fetchImpl: FetchLike = async (url, init) => {
+      const key = `${init?.method ?? 'GET'} ${url.replace('https://api.test/api/v1/', '')}`;
+      calls.push(key);
+      if (key === 'POST push-devices/') return new Promise<Response>(() => {});
+      return new Response(JSON.stringify(key === 'GET auth/csrf/' ? { csrfToken: 'c' } : {}), { status: 200 });
+    };
+    const tokens = new TokenStore();
+    tokens.set('jwt');
+    const repo = new HttpAppRepository(new ApiClient({ baseUrl: 'https://api.test', fetchImpl, getAccessToken: tokens.get }), tokens);
+    repo.pushSignOutWaitMs = 10;
+    void repo.registerPushDevice({ token: device.token, platform: 'ios', installId: null });
+    await repo.signOut();
+    expect(tokens.get()).toBeNull();
+    expect(calls).toContain('POST auth/logout/');
+  });
+
   test('read and read-all hit the server actions', async () => {
     const { calls, repo } = fake({ 'POST notifications/3/read/': {}, 'POST notifications/read_all/': {}, 'GET notifications/unread-count/': { count: 4 } });
     await repo.markNotificationRead('3');

@@ -58,6 +58,16 @@ export class TokenStore {
   };
 }
 
+/** Resolves when `promise` settles or after `ms`, whichever is first. Never rejects. */
+function settleWithin(promise: Promise<unknown> | null, ms: number): Promise<void> {
+  if (!promise) return Promise.resolve();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms);
+  });
+  return Promise.race([promise.then(() => undefined, () => undefined), timeout]).finally(() => clearTimeout(timer));
+}
+
 type Results<T> = PaginatedDTO<T> | T[];
 const items = <T>(page: Results<T>): T[] => (Array.isArray(page) ? page : page.results);
 const nextOf = <T>(page: Results<T>): string | null => (Array.isArray(page) ? null : page.next);
@@ -77,6 +87,8 @@ export class HttpAppRepository extends HttpContentRepository implements AppRepos
   private pushToken: string | null = null;
   /** The registration in flight, so sign-out can wait for it instead of missing its token. */
   private pushRegistration: Promise<unknown> | null = null;
+  /** How long sign-out waits on each push request before going ahead without it. */
+  pushSignOutWaitMs = 3000;
 
   constructor(
     api: ApiClient,
@@ -148,15 +160,16 @@ export class HttpAppRepository extends HttpContentRepository implements AppRepos
   }
 
   async signOut(): Promise<void> {
-    await this.pushRegistration;
-    this.pushRegistration = null;
-    const pushToken = this.pushToken;
-    this.pushToken = null;
-    if (pushToken) {
-      // Best effort: the server keeps the token bound to this install but stops pushing to it.
-      await this.api.delete(`push-devices/${encodeURIComponent(pushToken)}/`).catch(() => undefined);
-    }
     try {
+      // Let an in-flight registration finish so its token can be disabled, but never let push hold up sign-out.
+      await settleWithin(this.pushRegistration, this.pushSignOutWaitMs);
+      this.pushRegistration = null;
+      const pushToken = this.pushToken;
+      this.pushToken = null;
+      if (pushToken) {
+        // Best effort: the server keeps the token bound to this install but stops pushing to it.
+        await settleWithin(this.api.delete(`push-devices/${encodeURIComponent(pushToken)}/`), this.pushSignOutWaitMs);
+      }
       await this.api.post('auth/logout/', {}, await this.csrfHeaders());
     } finally {
       this.tokens.set(null);
