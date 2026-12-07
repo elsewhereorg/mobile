@@ -57,6 +57,12 @@ export interface ApiClientOptions {
   /** Sent with every request (e.g. Referer/Origin for Django's CSRF checks). */
   defaultHeaders?: Record<string, string>;
   fetchImpl?: FetchLike;
+  /**
+   * Turns a picked file into a FormData value the platform's fetch can send. Defaults to
+   * React Native's `{ uri, name, type }` shape; Expo's native fetch needs real bytes instead
+   * (see `core/api/file-part.ts`).
+   */
+  filePart?: (file: UploadFile) => unknown | Promise<unknown>;
 }
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -95,6 +101,7 @@ export class ApiClient {
   private readonly onUnauthorized: ApiClientOptions['onUnauthorized'];
   private readonly defaultHeaders: Record<string, string>;
   private readonly fetchImpl: FetchLike;
+  private readonly filePart: NonNullable<ApiClientOptions['filePart']>;
 
   constructor(options: ApiClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/+$/, '');
@@ -102,6 +109,7 @@ export class ApiClient {
     this.onUnauthorized = options.onUnauthorized;
     this.defaultHeaders = options.defaultHeaders ?? {};
     this.fetchImpl = options.fetchImpl ?? ((input, init) => fetch(input, init));
+    this.filePart = options.filePart ?? ((file) => file);
   }
 
   /** `path` is relative to /api/v1, e.g. `posts/feed/`. Absolute URLs (DRF `next` links) pass through. */
@@ -180,7 +188,7 @@ export class ApiClient {
   }
 
   /** Multipart POST/PATCH: plain fields plus files (`{ uri, name, type }` on native). */
-  upload<T>(
+  async upload<T>(
     path: string,
     fields: Record<string, string | number | boolean | null | undefined>,
     files: Record<string, UploadFile | null | undefined>,
@@ -189,8 +197,11 @@ export class ApiClient {
     const form = new FormData();
     for (const [k, v] of Object.entries(fields)) if (v !== undefined && v !== null) form.append(k, String(v));
     for (const [k, file] of Object.entries(files)) {
-      // React Native's FormData accepts { uri, name, type } objects for files.
-      if (file) form.append(k, file as unknown as Blob);
+      if (!file) continue;
+      const part = await this.filePart(file);
+      // A filename argument is only valid with a Blob; other part shapes carry their own `name`.
+      if (typeof Blob !== 'undefined' && part instanceof Blob) form.append(k, part, file.name);
+      else form.append(k, part as Blob);
     }
     return this.request<T>(path, { method, body: form });
   }

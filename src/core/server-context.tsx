@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 
-import { createHttpRepository, createMockRepository, RepositoryProvider } from './api/repository-context';
+import { createHttpRepository, createMockRepository } from './api/create-repository';
+import { RepositoryProvider } from './api/repository-context';
 import { config } from './config';
 import type { ServerInfo } from './server';
 import { appJson } from './storage/kv';

@@ -132,6 +132,25 @@ describe('HttpAppRepository', () => {
   });
 });
 
+test('uploads encode files with the platform file encoder', async () => {
+  // expo/fetch (the global fetch on native since SDK 52+) rejects RN-style { uri } parts.
+  let body: unknown;
+  const api = new ApiClient({
+    baseUrl: 'https://api.test',
+    fetchImpl: async (_url, init) => {
+      body = init?.body;
+      return new Response('{}', { status: 201 });
+    },
+    filePart: (file) => new Blob([`bytes of ${file.uri}`], { type: file.type }),
+  });
+  await api.upload('moments/', { caption: 'hi' }, { media: { uri: 'file:///a.jpg', name: 'a.jpg', type: 'image/jpeg' } });
+  const part = (body as FormData).get('media');
+  expect(part).toBeInstanceOf(Blob);
+  expect((part as File).name).toBe('a.jpg');
+  expect((part as File).type).toBe('image/jpeg');
+  expect(await (part as File).text()).toBe('bytes of file:///a.jpg');
+});
+
 test('conversation titles fall back to the other participants', () => {
   const a = { id: '1', handle: 'a', displayName: 'Ann', avatarUrl: null };
   const b = { id: '2', handle: 'b', displayName: 'Bo', avatarUrl: null };
