@@ -1,18 +1,92 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type Theme } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+import { useRepository } from '@/core/api/repository-context';
+import { AppProviders } from '@/core/providers';
+import { useViewer } from '@/core/query/app-queries';
+import { SignInScreen } from '@/features/auth/sign-in-screen';
+import { useAppFonts } from '@/ui/fonts';
+import { dark, fonts, light, usePalette } from '@/ui/theme';
 
-SplashScreen.preventAutoHideAsync();
+void SplashScreen.preventAutoHideAsync();
 
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+function navigationTheme(scheme: 'light' | 'dark'): Theme {
+  const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+  const p = scheme === 'dark' ? dark : light;
+  return {
+    ...base,
+    colors: {
+      ...base.colors,
+      background: p.background,
+      card: p.sidebar,
+      text: p.text,
+      border: p.border,
+      primary: p.accentStrong,
+      notification: p.coral,
+    },
+  };
+}
+
+/** Bottom sheet that grows to full height: composers and pickers. */
+const sheet = {
+  presentation: 'formSheet' as const,
+  sheetAllowedDetents: [0.6, 1],
+  sheetGrabberVisible: true,
+  headerShown: true,
+};
+
+function AppNavigator() {
+  const p = usePalette();
+  const repository = useRepository();
+  const viewer = useViewer();
+  const waiting = repository.requiresSignIn && viewer.isPending;
+
+  useEffect(() => {
+    if (!waiting) void SplashScreen.hideAsync();
+  }, [waiting]);
+
+  if (waiting) return null;
+  if (repository.requiresSignIn && !viewer.data) return <SignInScreen />;
+
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </ThemeProvider>
+    <Stack
+      screenOptions={{
+        headerStyle: { backgroundColor: p.background },
+        headerTintColor: p.text,
+        headerTitleStyle: { fontFamily: fonts.uiBold, fontSize: 16 },
+        headerShadowVisible: false,
+        headerBackButtonDisplayMode: 'minimal',
+        contentStyle: { backgroundColor: p.background },
+      }}
+    >
+      <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Home' }} />
+      <Stack.Screen name="compose" options={{ ...sheet, title: 'New post' }} />
+      <Stack.Screen name="ask" options={{ ...sheet, title: 'Ask a question' }} />
+      <Stack.Screen name="new-discussion" options={{ ...sheet, title: 'New discussion' }} />
+      <Stack.Screen name="new-world" options={{ ...sheet, title: 'Start a World' }} />
+      <Stack.Screen name="new-chat" options={{ ...sheet, title: 'New message' }} />
+      <Stack.Screen name="edit-profile" options={{ ...sheet, title: 'Edit profile' }} />
+      <Stack.Screen name="comments/[id]" options={{ ...sheet, title: 'Comments' }} />
+      <Stack.Screen name="new-moment" options={{ presentation: 'fullScreenModal', title: 'New moment' }} />
+      <Stack.Screen name="write" options={{ presentation: 'fullScreenModal', title: 'Write' }} />
+    </Stack>
+  );
+}
+
+export default function RootLayout() {
+  const scheme = useColorScheme() === 'light' ? 'light' : 'dark';
+  const fontsReady = useAppFonts();
+
+  // Hold the native splash until the web app's fonts are registered, so text never re-flows.
+  if (!fontsReady) return null;
+
+  return (
+    <AppProviders>
+      <ThemeProvider value={navigationTheme(scheme)}>
+        <AppNavigator />
+      </ThemeProvider>
+    </AppProviders>
   );
 }

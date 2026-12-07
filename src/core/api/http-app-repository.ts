@@ -1,0 +1,483 @@
+import { parseNodeId } from '../content/ids';
+import type { ChatConnection, ChatEvent, ChatMessage, Comment, Conversation, Page, Profile, World } from '../content/social';
+import type {
+  AnswerNode,
+  ArticleNode,
+  ContentNode,
+  DiscussionNode,
+  NodeId,
+  NodePage,
+  PostNode,
+  QuestionNode,
+  ReelNode,
+  ReplyNode,
+} from '../content/types';
+import { answerToNode, articleToNode, discussionToNodes, momentToNode, postToNode, questionToNodes } from './adapters';
+import type {
+  AppRepository,
+  ArticleDraft,
+  ListParams,
+  NewMoment,
+  NewPost,
+  NewWorld,
+  ProfilePatch,
+  SearchResults,
+} from './app-repository';
+import { ApiError, type ApiClient } from './client';
+import type {
+  AccessTokenDTO,
+  AnswerDTO,
+  BlogArticleDTO,
+  ConversationDTO,
+  CurrentUserDTO,
+  DiscussionDTO,
+  FollowDTO,
+  MessageDTO,
+  MomentCommentDTO,
+  MomentDTO,
+  PaginatedDTO,
+  PostDTO,
+  PublicProfileDTO,
+  QuestionDTO,
+  WebSocketTicketDTO,
+  WorldDTO,
+} from './dto';
+import { HttpContentRepository } from './http-repository';
+import { toComment, toConversation, toMessage, toProfile, toWorld } from './social-adapters';
+
+/** Holds the short-lived access token. The refresh token lives in the native cookie jar. */
+export class TokenStore {
+  private token: string | null = null;
+  get = (): string | null => this.token;
+  set = (token: string | null): void => {
+    this.token = token;
+  };
+}
+
+type Results<T> = PaginatedDTO<T> | T[];
+const items = <T>(page: Results<T>): T[] => (Array.isArray(page) ? page : page.results);
+const nextOf = <T>(page: Results<T>): string | null => (Array.isArray(page) ? null : page.next);
+
+/**
+ * AppRepository over the Django REST API.
+ * Auth matches the web client: a CSRF-protected login returns an access token
+ * and sets an HttpOnly refresh cookie, which React Native's fetch keeps in the
+ * platform cookie store between launches.
+ */
+export class HttpAppRepository extends HttpContentRepository implements AppRepository {
+  readonly requiresSignIn = true;
+  private csrfToken: string | null = null;
+  private viewer: Profile | null = null;
+  private refreshing: Promise<boolean> | null = null;
+
+  constructor(
+    api: ApiClient,
+    private readonly tokens: TokenStore,
+  ) {
+    super(api);
+  }
+
+  // ---- Session ---------------------------------------------------------------
+
+  private async csrfHeaders(): Promise<Record<string, string>> {
+    if (!this.csrfToken) {
+      const res = await this.api.get<{ csrfToken: string }>('auth/csrf/');
+      this.csrfToken = res.csrfToken;
+    }
+    return { 'X-CSRFToken': this.csrfToken };
+  }
+
+  /** Exchange the refresh cookie for a new access token. Concurrent callers share one request. */
+  refresh(): Promise<boolean> {
+    this.refreshing ??= (async () => {
+      try {
+        const res = await this.api.post<AccessTokenDTO | undefined>('auth/token/refresh/', {}, await this.csrfHeaders());
+        this.tokens.set(res?.access ?? null);
+        return Boolean(res?.access);
+      } catch {
+        this.tokens.set(null);
+        return false;
+      } finally {
+        this.refreshing = null;
+      }
+    })();
+    return this.refreshing;
+  }
+
+  async getViewer(): Promise<Profile | null> {
+    if (!this.tokens.get() && !(await this.refresh())) return null;
+    try {
+      const me = await this.api.get<CurrentUserDTO>('auth/me/');
+      this.viewer = await this.profileWithCounts(toProfile(me, this.resolve));
+      return this.viewer;
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) return null;
+      throw err;
+    }
+  }
+
+  async signIn(email: string, password: string): Promise<Profile> {
+    const res = await this.api.post<AccessTokenDTO>('auth/token/', { email, password }, await this.csrfHeaders());
+    this.tokens.set(res.access);
+    const viewer = await this.getViewer();
+    if (!viewer) throw new Error('Signed in, but the account could not be loaded.');
+    return viewer;
+  }
+
+  async signOut(): Promise<void> {
+    try {
+      await this.api.post('auth/logout/', {}, await this.csrfHeaders());
+    } finally {
+      this.tokens.set(null);
+      this.viewer = null;
+      this.csrfToken = null;
+    }
+  }
+
+  private async requireViewer(): Promise<Profile> {
+    const viewer = this.viewer ?? (await this.getViewer());
+    if (!viewer) throw new ApiError(401, 'auth/me/', { detail: 'Sign in to continue.' });
+    return viewer;
+  }
+
+  private async profileWithCounts(profile: Profile): Promise<Profile> {
+    try {
+      return await this.getProfile(profile.handle);
+    } catch {
+      return profile;
+    }
+  }
+
+  async updateProfile(patch: ProfilePatch): Promise<Profile> {
+    const me = await this.api.patch<CurrentUserDTO>('auth/me/', {
+      display_name: patch.displayName,
+      bio: patch.bio,
+      website: patch.website,
+    });
+    this.viewer = await this.profileWithCounts(toProfile(me, this.resolve));
+    return this.viewer;
+  }
+
+  async getProfile(handle: string): Promise<Profile> {
+    return toProfile(await this.api.get<PublicProfileDTO>(`profiles/${encodeURIComponent(handle)}/`), this.resolve);
+  }
+
+  async setFollowing(profile: Profile, follow: boolean): Promise<Profile> {
+    if (follow) {
+      await this.api.post<FollowDTO>('follows/', { following: Number(profile.id) });
+    } else {
+      const existing = (await this.allPages<FollowDTO>('follows/')).find((f) => String(f.following) === profile.id);
+      if (existing) await this.api.delete(`follows/${existing.id}/`);
+    }
+    return this.getProfile(profile.handle);
+  }
+
+  async getAuthorPosts(profile: Profile, cursor: string | null): Promise<NodePage> {
+    return this.nodePage<PostDTO>('posts/', { author: profile.id }, cursor, (d) => postToNode(d, this.resolve));
+  }
+
+  async searchPeople(query: string): Promise<Profile[]> {
+    const page = await this.api.get<Results<PublicProfileDTO>>('profiles/', { search: query });
+    return items(page).map((p) => toProfile(p, this.resolve));
+  }
+
+  async search(query: string): Promise<SearchResults> {
+    const r = this.resolve;
+    const [people, worlds, articles, posts, questions] = await Promise.allSettled([
+      this.searchPeople(query),
+      this.api.get<Results<WorldDTO>>('worlds/', { search: query }).then((p) => items(p).map((w) => toWorld(w, r))),
+      this.api
+        .get<Results<BlogArticleDTO>>('blogs/', { search: query, status: 'published' })
+        .then((p) => items(p).map((a) => articleToNode(a, r))),
+      this.api.get<Results<PostDTO>>('posts/', { search: query }).then((p) => items(p).map((d) => postToNode(d, r))),
+      this.api
+        .get<Results<QuestionDTO>>('questions/', { search: query })
+        .then((p) => items(p).map((q) => questionToNodes(q, r).question)),
+    ]);
+    const ok = <T>(s: PromiseSettledResult<T[]>): T[] => (s.status === 'fulfilled' ? s.value : []);
+    return { people: ok(people), worlds: ok(worlds), articles: ok(articles), posts: ok(posts), questions: ok(questions) };
+  }
+
+  // ---- Posts -----------------------------------------------------------------
+
+  async createPost(input: NewPost): Promise<PostNode> {
+    const dto = await this.api.post<PostDTO>('posts/', {
+      body: input.body,
+      visibility: input.visibility,
+      reply_to: input.replyTo ? Number(parseNodeId(input.replyTo).remoteId) : null,
+    });
+    return postToNode(dto, this.resolve);
+  }
+
+  async getPostReplies(postId: NodeId): Promise<ContentNode[]> {
+    const page = await this.api.get<Results<PostDTO>>('posts/', { reply_to: parseNodeId(postId).remoteId });
+    return items(page)
+      .map((d) => postToNode(d, this.resolve))
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+
+  async deleteNode(node: ContentNode): Promise<void> {
+    const id = node.remoteId;
+    switch (node.kind) {
+      case 'post':
+        return this.api.delete(`posts/${id}/`);
+      case 'reel':
+        return this.api.delete(`moments/${id}/`);
+      case 'article':
+        return this.api.delete(`blogs/${encodeURIComponent(node.article.slug)}/`);
+      case 'discussion':
+        return this.api.delete(`discussions/${id}/`);
+      case 'question':
+        return this.api.delete(`questions/${id}/`);
+      case 'answer':
+        return this.api.delete(`answers/${id}/`);
+      case 'reply':
+        throw new Error('Discussion replies cannot be deleted from the app yet.');
+    }
+  }
+
+  // ---- Moments ---------------------------------------------------------------
+
+  getMoments(cursor: string | null): Promise<NodePage> {
+    return this.nodePage<MomentDTO>('moments/', { kind: 'post' }, cursor, (d) => momentToNode(d, this.resolve));
+  }
+
+  async createMoment(input: NewMoment): Promise<ReelNode> {
+    const dto = await this.api.upload<MomentDTO>(
+      'moments/',
+      {
+        caption: input.caption,
+        alt_text: input.altText,
+        kind: input.kind,
+        media_type: input.media.type,
+        visibility: 'public',
+      },
+      { media: { uri: input.media.uri, name: input.media.fileName, type: input.media.mimeType } },
+    );
+    return momentToNode(dto, this.resolve);
+  }
+
+  async getComments(reelId: NodeId): Promise<Comment[]> {
+    const page = await this.api.get<Results<MomentCommentDTO>>(`moments/${parseNodeId(reelId).remoteId}/comments/`);
+    return items(page).map((c) => toComment(c, this.resolve));
+  }
+
+  async addComment(reelId: NodeId, body: string): Promise<Comment> {
+    const dto = await this.api.post<MomentCommentDTO>(`moments/${parseNodeId(reelId).remoteId}/comments/`, { body });
+    return toComment(dto, this.resolve);
+  }
+
+  // ---- Blogs -----------------------------------------------------------------
+
+  listArticles({ cursor, query }: ListParams): Promise<NodePage> {
+    return this.nodePage<BlogArticleDTO>('blogs/', { status: 'published', search: query }, cursor, (d) =>
+      articleToNode(d, this.resolve),
+    );
+  }
+
+  async listMyArticles(): Promise<ArticleNode[]> {
+    const viewer = await this.requireViewer();
+    const all = await this.allPages<BlogArticleDTO>('blogs/', { author: viewer.id });
+    return all.map((d) => articleToNode(d, this.resolve));
+  }
+
+  async getArticle(slug: string): Promise<ArticleNode> {
+    return articleToNode(await this.api.get<BlogArticleDTO>(`blogs/${encodeURIComponent(slug)}/`), this.resolve);
+  }
+
+  async saveArticle(draft: ArticleDraft): Promise<ArticleNode> {
+    const body = {
+      title: draft.title,
+      body: draft.body,
+      excerpt: draft.excerpt,
+      tags: draft.tags,
+      status: draft.status,
+    };
+    const dto = draft.slug
+      ? await this.api.patch<BlogArticleDTO>(`blogs/${encodeURIComponent(draft.slug)}/`, body)
+      : await this.api.post<BlogArticleDTO>('blogs/', body);
+    return articleToNode(dto, this.resolve);
+  }
+
+  // ---- Worlds and discussions ------------------------------------------------
+
+  async listWorlds({ cursor, query }: ListParams): Promise<Page<World>> {
+    const page = cursor
+      ? await this.api.get<Results<WorldDTO>>(cursor)
+      : await this.api.get<Results<WorldDTO>>('worlds/', { search: query });
+    return { items: items(page).map((w) => toWorld(w, this.resolve)), nextCursor: nextOf(page) };
+  }
+
+  async getWorld(slug: string): Promise<World> {
+    return toWorld(await this.api.get<WorldDTO>(`worlds/${encodeURIComponent(slug)}/`), this.resolve);
+  }
+
+  async setMembership(world: World, join: boolean): Promise<World> {
+    const slug = encodeURIComponent(world.slug);
+    if (join) await this.api.post(`worlds/${slug}/join/`);
+    else await this.api.delete(`worlds/${slug}/leave/`);
+    return this.getWorld(world.slug);
+  }
+
+  async createWorld(input: NewWorld): Promise<World> {
+    return toWorld(await this.api.post<WorldDTO>('worlds/', input), this.resolve);
+  }
+
+  listDiscussions({ cursor, query, worldId }: ListParams & { worldId?: string }): Promise<NodePage> {
+    return this.nodePage<DiscussionDTO>('discussions/', { world: worldId, search: query }, cursor, (d) =>
+      discussionToNodes(d, this.resolve).discussion,
+    );
+  }
+
+  async createDiscussion(input: { worldId: string; title: string; body: string }): Promise<DiscussionNode> {
+    const dto = await this.api.post<DiscussionDTO>('discussions/', {
+      world: Number(input.worldId),
+      title: input.title,
+      body: input.body,
+    });
+    return discussionToNodes(dto, this.resolve).discussion;
+  }
+
+  async replyToDiscussion(discussionId: NodeId, body: string, parentId: NodeId | null): Promise<ReplyNode> {
+    const created = await this.api.post<{ id: number }>(`discussions/${parseNodeId(discussionId).remoteId}/reply/`, {
+      body,
+      parent: parentId ? Number(parseNodeId(parentId).remoteId) : null,
+    });
+    // The reply endpoint returns a flat reply; reload the thread for its place in the tree.
+    const thread = await this.getThread(discussionId);
+    const reply = thread.children.find((n) => n.remoteId === String(created.id));
+    if (!reply || reply.kind !== 'reply') throw new Error('The reply was saved but could not be loaded.');
+    return reply;
+  }
+
+  // ---- Answers ---------------------------------------------------------------
+
+  listQuestions({ cursor, query }: ListParams): Promise<NodePage> {
+    return this.nodePage<QuestionDTO>('questions/', { search: query }, cursor, (d) =>
+      questionToNodes(d, this.resolve).question,
+    );
+  }
+
+  async createQuestion(input: { title: string; body: string; topics: string[] }): Promise<QuestionNode> {
+    return questionToNodes(await this.api.post<QuestionDTO>('questions/', input), this.resolve).question;
+  }
+
+  async answerQuestion(questionId: NodeId, body: string): Promise<AnswerNode> {
+    const dto = await this.api.post<AnswerDTO>(`questions/${parseNodeId(questionId).remoteId}/answer/`, { body });
+    return answerToNode(dto, this.resolve);
+  }
+
+  async acceptAnswer(answer: AnswerNode): Promise<void> {
+    if (!answer.parentId) throw new Error('This answer has no question.');
+    await this.api.post(`questions/${parseNodeId(answer.parentId).remoteId}/accept-answer/`, {
+      answer: Number(answer.remoteId),
+    });
+  }
+
+  // ---- Messages --------------------------------------------------------------
+
+  async listConversations(): Promise<Conversation[]> {
+    const all = await this.allPages<ConversationDTO>('conversations/');
+    return all.map((c) => toConversation(c, this.resolve));
+  }
+
+  async getMessages(conversationId: string, cursor: string | null): Promise<Page<ChatMessage>> {
+    const page = cursor
+      ? await this.api.get<Results<MessageDTO>>(cursor)
+      : await this.api.get<Results<MessageDTO>>('messages/', { conversation: conversationId, ordering: '-created_at' });
+    return { items: items(page).map((m) => toMessage(m, this.resolve)).reverse(), nextCursor: nextOf(page) };
+  }
+
+  async sendMessage(conversationId: string, body: string, replyToId: string | null): Promise<ChatMessage> {
+    const dto = await this.api.post<MessageDTO>('messages/', {
+      conversation: Number(conversationId),
+      body,
+      reply_to: replyToId ? Number(replyToId) : null,
+    });
+    return toMessage(dto, this.resolve);
+  }
+
+  async startConversation(participantIds: string[]): Promise<Conversation> {
+    const dto = await this.api.post<ConversationDTO>('conversations/', { participant_ids: participantIds.map(Number) });
+    return toConversation(dto, this.resolve);
+  }
+
+  async markRead(conversationId: string): Promise<void> {
+    await this.api.post(`conversations/${conversationId}/mark-read/`);
+  }
+
+  /** Conversation socket with a fresh 60 s ticket per attempt and capped exponential reconnects. */
+  connect(conversationId: string, onEvent: (event: ChatEvent) => void): ChatConnection {
+    let socket: WebSocket | null = null;
+    let closed = false;
+    let attempt = 0;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const open = async () => {
+      try {
+        const ticket = await this.api.post<WebSocketTicketDTO>(`conversations/${conversationId}/websocket-ticket/`);
+        if (closed) return;
+        const wsBase = this.api.baseUrl.replace(/^http/, 'ws');
+        socket = new WebSocket(`${wsBase}${ticket.path}?ticket=${encodeURIComponent(ticket.ticket)}`);
+        socket.onopen = () => {
+          attempt = 0;
+        };
+        socket.onmessage = (e) => {
+          try {
+            const data = JSON.parse(String(e.data)) as
+              | { type: 'message'; message: MessageDTO }
+              | { type: 'typing'; user_id: number; typing: boolean };
+            if (data.type === 'message') onEvent({ type: 'message', message: toMessage(data.message, this.resolve) });
+            else if (data.type === 'typing') onEvent({ type: 'typing', userId: String(data.user_id), typing: data.typing });
+          } catch {
+            // Ignore frames we don't understand (presence, future event types).
+          }
+        };
+        socket.onclose = schedule;
+      } catch {
+        schedule();
+      }
+    };
+    const schedule = () => {
+      if (closed) return;
+      attempt += 1;
+      timer = setTimeout(open, Math.min(30_000, 1_000 * 2 ** Math.min(attempt, 5)));
+    };
+    void open();
+
+    return {
+      sendTyping: (typing) => {
+        if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'typing', typing }));
+      },
+      close: () => {
+        closed = true;
+        if (timer) clearTimeout(timer);
+        socket?.close();
+      },
+    };
+  }
+
+  // ---- Helpers ---------------------------------------------------------------
+
+  private async nodePage<T>(
+    path: string,
+    query: Record<string, string | undefined>,
+    cursor: string | null,
+    map: (dto: T) => ContentNode,
+  ): Promise<NodePage> {
+    const page = cursor ? await this.api.get<Results<T>>(cursor) : await this.api.get<Results<T>>(path, query);
+    return { nodes: items(page).map(map), nextCursor: nextOf(page) };
+  }
+
+  /** Follow DRF `next` links (capped) for small lists the UI shows in full. */
+  private async allPages<T>(path: string, query?: Record<string, string>, maxPages = 10): Promise<T[]> {
+    const out: T[] = [];
+    let page = await this.api.get<Results<T>>(path, query);
+    out.push(...items(page));
+    for (let i = 1; i < maxPages && nextOf(page); i += 1) {
+      page = await this.api.get<Results<T>>(nextOf(page) as string);
+      out.push(...items(page));
+    }
+    return out;
+  }
+}

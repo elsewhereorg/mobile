@@ -1,0 +1,258 @@
+/**
+ * Wire types mirroring the Django REST serializers in the `elsewhere` backend
+ * (backend/apps/*\/serializers.py). Keep these in sync with the server; the
+ * adapters in ./adapters.ts are the only place that maps them to ContentNode.
+ */
+
+export type Id = number;
+export type IsoDate = string;
+export type VisibilityDTO = 'public' | 'followers' | 'private';
+
+/** accounts.UserSerializer (also used as nested `author`). */
+export interface UserDTO {
+  id: Id;
+  handle: string;
+  display_name: string;
+  bio?: string;
+  avatar: string | null;
+  cover?: string | null;
+  website?: string;
+  created_at?: IsoDate;
+}
+
+/** publishing.MomentAuthorSerializer */
+export type MomentAuthorDTO = Pick<UserDTO, 'id' | 'handle' | 'display_name' | 'avatar'>;
+
+/** DRF PageNumberPagination envelope (PAGE_SIZE = 25). */
+export interface PaginatedDTO<T> {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: T[];
+}
+
+/** publishing.PostSerializer */
+export interface PostDTO {
+  id: Id;
+  author: UserDTO;
+  body: string;
+  visibility: VisibilityDTO;
+  world: Id | null;
+  reply_to: Id | null;
+  like_count: number;
+  reply_count: number;
+  liked: boolean;
+  bookmarked: boolean;
+  created_at: IsoDate;
+  updated_at: IsoDate;
+  /**
+   * PROPOSED — not served by the backend yet (Post has no media model).
+   * Mocks use it to exercise image carousels and inline video in the feed.
+   */
+  media?: PostMediaDTO[];
+}
+
+export interface PostMediaDTO {
+  url: string;
+  type: 'image' | 'video';
+  width?: number;
+  height?: number;
+  alt_text?: string;
+  poster?: string;
+  duration_ms?: number;
+}
+
+/** publishing.MomentSerializer */
+export interface MomentDTO {
+  id: Id;
+  author: MomentAuthorDTO;
+  kind: 'post' | 'story';
+  story: Record<string, unknown>;
+  caption: string;
+  media: string | null;
+  media_type: 'image' | 'video';
+  alt_text: string;
+  visibility: VisibilityDTO;
+  like_count: number;
+  comment_count: number;
+  view_count: number;
+  liked: boolean;
+  viewed: boolean;
+  created_at: IsoDate;
+  expires_at: IsoDate | null;
+}
+
+/** publishing.BlogArticleSerializer. `body` is Markdown. */
+export interface BlogArticleDTO {
+  id: Id;
+  author: UserDTO;
+  blog: Id | null;
+  title: string;
+  slug: string;
+  excerpt: string;
+  body: string;
+  cover: string | null;
+  tags: string[];
+  status: 'draft' | 'scheduled' | 'published';
+  scheduled_at: IsoDate | null;
+  published_at: IsoDate | null;
+  created_at: IsoDate;
+  updated_at: IsoDate;
+}
+
+/** communities.AnswerSerializer */
+export interface AnswerDTO {
+  id: Id;
+  question: Id;
+  question_title: string;
+  author: UserDTO;
+  body: string;
+  is_accepted: boolean;
+  vote_score: number;
+  viewer_vote: -1 | 0 | 1;
+  created_at: IsoDate;
+}
+
+/** communities.QuestionSerializer */
+export interface QuestionDTO {
+  id: Id;
+  author: UserDTO;
+  world: Id | null;
+  title: string;
+  body: string;
+  topics: string[];
+  answers: AnswerDTO[];
+  created_at: IsoDate;
+}
+
+/** communities.DiscussionReplySerializer (recursive `children`). */
+export interface DiscussionReplyDTO {
+  id: Id;
+  discussion: Id;
+  author: UserDTO;
+  parent: Id | null;
+  body: string;
+  children: DiscussionReplyDTO[];
+  created_at: IsoDate;
+}
+
+/** communities.DiscussionSerializer */
+export interface DiscussionDTO {
+  id: Id;
+  world: Id;
+  channel: Id | null;
+  author: UserDTO;
+  title: string;
+  body: string;
+  is_pinned: boolean;
+  vote_score: number;
+  viewer_vote: -1 | 0 | 1;
+  reply_count: number;
+  replies: DiscussionReplyDTO[];
+  created_at: IsoDate;
+  updated_at: IsoDate;
+}
+
+/** messaging.MessageSerializer */
+export interface MessageDTO {
+  id: Id;
+  conversation: Id;
+  sender: MomentAuthorDTO;
+  body: string;
+  attachment: string | null;
+  reply_to: Id | null;
+  created_at: IsoDate;
+  edited_at: IsoDate | null;
+}
+
+/** messaging.ConversationSerializer */
+export interface ConversationDTO {
+  id: Id;
+  title: string;
+  is_group: boolean;
+  participant_ids: Id[];
+  participants: MomentAuthorDTO[];
+  last_message: MessageDTO | null;
+  unread_count: number;
+  created_at: IsoDate;
+  updated_at: IsoDate;
+}
+
+/** Response bodies of interaction endpoints. */
+export interface PostLikeResponseDTO {
+  liked: boolean;
+  like_count: number;
+}
+
+/** POST /discussions/:id/vote/ and /questions/:id/vote-answer/. Same value twice clears the vote. */
+export interface VoteResponseDTO {
+  viewer_vote: -1 | 0 | 1;
+  vote_score: number;
+}
+
+export interface WebSocketTicketDTO {
+  ticket: string;
+  expires_in: number;
+  path: string;
+}
+
+/** accounts.PublicProfileSerializer */
+export interface PublicProfileDTO {
+  id: Id;
+  handle: string;
+  display_name: string;
+  bio: string;
+  avatar: string | null;
+  cover: string | null;
+  website: string;
+  follower_count: number;
+  following_count: number;
+  is_following: boolean;
+  created_at: IsoDate;
+}
+
+/** accounts.CurrentUserSerializer (GET/PATCH auth/me/) */
+export interface CurrentUserDTO extends UserDTO {
+  email_verified?: boolean;
+  onboarding_completed?: boolean;
+  is_staff?: boolean;
+}
+
+/** federation.FollowSerializer */
+export interface FollowDTO {
+  id: Id;
+  follower: Id;
+  following: Id;
+  accepted: boolean;
+  created_at: IsoDate;
+}
+
+/** communities.WorldSerializer (lookup by slug) */
+export interface WorldDTO {
+  id: Id;
+  name: string;
+  slug: string;
+  description: string;
+  category: string;
+  rules: string;
+  accent: string;
+  cover: string | null;
+  owner: UserDTO;
+  visibility: 'public' | 'private';
+  member_count: number;
+  is_member: boolean;
+  created_at: IsoDate;
+}
+
+/** publishing.MomentCommentSerializer */
+export interface MomentCommentDTO {
+  id: Id;
+  author: MomentAuthorDTO;
+  body: string;
+  created_at: IsoDate;
+}
+
+/** POST auth/token/ and auth/token/refresh/ */
+export interface AccessTokenDTO {
+  access: string;
+}
