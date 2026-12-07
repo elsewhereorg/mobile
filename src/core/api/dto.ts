@@ -256,3 +256,24 @@ export interface MomentCommentDTO {
 export interface AccessTokenDTO {
   access: string;
 }
+
+/** core.NotificationSerializer */
+export interface NotificationDTO {
+  id: Id;
+  kind: string;
+  message: string;
+  actor: { id: Id; handle: string; display_name: string; avatar: string | null } | null;
+  target_type: string;
+  target_id: string;
+  read_at: IsoDate | null;
+  created_at: IsoDate;
+}
+
+/** core.PushDeviceSerializer. `install_id` is only present on the response that first registers a token. */
+export interface PushDeviceDTO {
+  token: string;
+  platform: 'ios' | 'android';
+  created_at: IsoDate;
+  last_seen_at: IsoDate;
+  install_id?: string;
+}

@@ -15,6 +15,8 @@ export const appKeys = {
   worldsAll: ['app', 'worlds'] as const,
   world: (slug: string) => ['app', 'world', slug] as const,
   conversations: ['app', 'conversations'] as const,
+  notifications: ['app', 'notifications'] as const,
+  notificationsUnread: ['app', 'notifications', 'unread'] as const,
   messages: (id: string) => ['app', 'messages', id] as const,
   comments: (id: NodeId) => ['app', 'comments', id] as const,
   studio: ['app', 'studio'] as const,

@@ -1,10 +1,11 @@
-import type { ChatMessage, Comment, Conversation, Profile, World } from '../content/social';
+import type { AppNotification, ChatMessage, Comment, Conversation, Profile, World } from '../content/social';
 import { toAuthor, type UrlResolver } from './adapters';
 import type {
   ConversationDTO,
   CurrentUserDTO,
   MessageDTO,
   MomentCommentDTO,
+  NotificationDTO,
   PublicProfileDTO,
   WorldDTO,
 } from './dto';
@@ -82,4 +83,19 @@ export function conversationTitle(conversation: Conversation, viewerId: string |
   const others = conversation.participants.filter((p) => p.id !== viewerId);
   const people = others.length > 0 ? others : conversation.participants;
   return people.map((p) => p.displayName).join(', ') || 'Conversation';
+}
+
+export function toNotification(dto: NotificationDTO, resolve: UrlResolver = identity): AppNotification {
+  return {
+    id: String(dto.id),
+    kind: dto.kind,
+    message: dto.message,
+    actor: dto.actor
+      ? { id: String(dto.actor.id), handle: dto.actor.handle, displayName: dto.actor.display_name || dto.actor.handle, avatarUrl: media(dto.actor.avatar, resolve) }
+      : null,
+    targetType: dto.target_type,
+    targetId: dto.target_id,
+    readAt: dto.read_at,
+    createdAt: dto.created_at,
+  };
 }

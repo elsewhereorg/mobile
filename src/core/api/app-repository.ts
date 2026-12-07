@@ -1,4 +1,5 @@
 import type {
+  AppNotification,
   ChatConnection,
   ChatEvent,
   ChatMessage,
@@ -147,4 +148,22 @@ export interface AppRepository extends ContentRepository {
   startConversation(participantIds: string[]): Promise<Conversation>;
   markRead(conversationId: string): Promise<void>;
   connect(conversationId: string, onEvent: (event: ChatEvent) => void): ChatConnection;
+  // Notifications
+  /** Newest first. */
+  listNotifications(cursor: string | null): Promise<Page<AppNotification>>;
+  unreadNotificationCount(): Promise<number>;
+  markNotificationRead(id: string): Promise<void>;
+  markAllNotificationsRead(): Promise<void>;
+  /**
+   * Register this install's Expo push token. Pass the install secret saved from an earlier
+   * registration; the first registration of a token returns a new one to save. A token already
+   * bound to another install is refused (ApiError 409).
+   */
+  registerPushDevice(input: PushRegistration): Promise<{ installId: string | null }>;
+}
+
+export interface PushRegistration {
+  token: string;
+  platform: 'ios' | 'android';
+  installId: string | null;
 }

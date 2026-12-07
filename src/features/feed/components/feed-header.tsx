@@ -9,6 +9,7 @@ import { Avatar } from '@/ui/avatar';
 import { IconButton } from '@/ui/kit';
 import { fonts, usePalette } from '@/ui/theme';
 import { profileHref, to } from '../../navigation/links';
+import { useUnreadNotificationCount } from '../../notifications/use-notifications';
 
 const TABS: { value: Timeline; label: string }[] = [
   { value: 'for-you', label: 'For you' },
@@ -19,6 +20,7 @@ const TABS: { value: Timeline; label: string }[] = [
 export function FeedHeader({ timeline, onChange }: { timeline: Timeline; onChange: (t: Timeline) => void }) {
   const p = usePalette();
   const viewer = useViewer().data;
+  const unread = useUnreadNotificationCount();
   return (
     <View>
       <View style={styles.heading}>
@@ -26,6 +28,18 @@ export function FeedHeader({ timeline, onChange }: { timeline: Timeline; onChang
           Home
         </Text>
         <View style={styles.actions}>
+          <View>
+            <IconButton
+              icon="bell"
+              label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
+              onPress={() => router.push(to('/notifications'))}
+            />
+            {unread > 0 ? (
+              <View pointerEvents="none" style={[styles.badge, { backgroundColor: p.coral, borderColor: p.background }]}>
+                <Text style={[styles.badgeText, { color: p.background }]}>{unread > 99 ? '99+' : unread}</Text>
+              </View>
+            ) : null}
+          </View>
           <IconButton icon="edit" label="Write" onPress={() => router.push(to('/compose'))} />
           {viewer ? (
             <Pressable onPress={() => router.push(profileHref(viewer.handle))} accessibilityLabel="Your profile" hitSlop={6}>
@@ -76,4 +90,6 @@ const styles = StyleSheet.create({
   tab: { minHeight: 42, justifyContent: 'center' },
   tabLabel: { fontSize: 14, lineHeight: 21 },
   indicator: { position: 'absolute', left: 0, right: 0, bottom: -1, height: 2 },
+  badge: { position: 'absolute', top: -2, right: -4, minWidth: 18, height: 18, borderRadius: 9, borderWidth: 2, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
+  badgeText: { fontFamily: fonts.uiBold, fontSize: 10, lineHeight: 12 },
 });

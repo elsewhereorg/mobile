@@ -8,12 +8,13 @@ import type {
   NewWorld,
   ProfilePatch,
   SearchResults,
+  PushRegistration,
 } from '../api/app-repository';
 import type { NodeThread } from '../api/repository';
 import type { MessageDTO, UserDTO, WorldDTO } from '../api/dto';
 import { toMessage, toProfile, toWorld } from '../api/social-adapters';
 import { nodeId, parseNodeId } from '../content/ids';
-import type { ChatConnection, ChatEvent, ChatMessage, Comment, Conversation, Page, Profile, World } from '../content/social';
+import type { AppNotification, ChatConnection, ChatEvent, ChatMessage, Comment, Conversation, Page, Profile, World } from '../content/social';
 import {
   DEFAULT_VIEWER_STATE,
   EMPTY_METRICS,
@@ -152,6 +153,17 @@ function seedConversations(): MockConversation[] {
   ];
 }
 
+function seedNotifications(): AppNotification[] {
+  const { tomas: a, amara: b, jun: c } = USERS;
+  const actor = (u: UserDTO) => toAuthor(u);
+  const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  return [
+    { id: '9003', kind: 'like', message: `@${a.handle} liked your post`, actor: actor(a), targetType: 'post', targetId: '106', readAt: null, createdAt: at(4) },
+    { id: '9002', kind: 'follow', message: `@${b.handle} accepted your follow request`, actor: actor(b), targetType: 'profile', targetId: String(b.id), readAt: null, createdAt: at(52) },
+    { id: '9001', kind: 'answer', message: `@${c.handle} answered your question`, actor: actor(c), targetType: 'question', targetId: '301', readAt: at(60), createdAt: at(60 * 20) },
+  ];
+}
+
 const CANNED_REPLIES = ['Sounds good!', 'Ha, yes.', 'Let me think about it.', 'On my way.', 'Love that 🙌', 'Agreed.'];
 
 /**
@@ -168,6 +180,7 @@ export class MockAppRepository extends MockContentRepository implements AppRepos
   private readonly comments = new Map<NodeId, Comment[]>();
   private readonly listeners = new Map<string, Set<(event: ChatEvent) => void>>();
   private viewer: UserDTO = { ...VIEWER };
+  private readonly notifications: AppNotification[] = seedNotifications();
 
   constructor(options: MockRepositoryOptions = {}) {
     super(options);
@@ -724,5 +737,28 @@ export class MockAppRepository extends MockContentRepository implements AppRepos
     set.add(onEvent);
     this.listeners.set(conversationId, set);
     return { sendTyping: () => {}, close: () => set.delete(onEvent) };
+  }
+
+  async listNotifications(): Promise<Page<AppNotification>> {
+    await this.delay();
+    return { items: this.notifications.map((n) => ({ ...n })), nextCursor: null };
+  }
+
+  async unreadNotificationCount(): Promise<number> {
+    return this.notifications.filter((n) => !n.readAt).length;
+  }
+
+  async markNotificationRead(id: string): Promise<void> {
+    const n = this.notifications.find((x) => x.id === id);
+    if (n && !n.readAt) n.readAt = new Date().toISOString();
+  }
+
+  async markAllNotificationsRead(): Promise<void> {
+    const now = new Date().toISOString();
+    for (const n of this.notifications) n.readAt ??= now;
+  }
+
+  async registerPushDevice({ installId }: PushRegistration): Promise<{ installId: string | null }> {
+    return { installId: installId ? null : `mock-install-${this.nextId()}` };
   }
 }

@@ -1,5 +1,5 @@
 import { parseNodeId } from '../content/ids';
-import type { ChatConnection, ChatEvent, ChatMessage, Comment, Conversation, Page, Profile, World } from '../content/social';
+import type { AppNotification, ChatConnection, ChatEvent, ChatMessage, Comment, Conversation, Page, Profile, World } from '../content/social';
 import type {
   AnswerNode,
   ArticleNode,
@@ -22,6 +22,7 @@ import type {
   NewPost,
   NewWorld,
   ProfilePatch,
+  PushRegistration,
   SearchResults,
 } from './app-repository';
 import { ApiError, pathId, type ApiClient } from './client';
@@ -36,15 +37,17 @@ import type {
   MessageDTO,
   MomentCommentDTO,
   MomentDTO,
+  NotificationDTO,
   PaginatedDTO,
   PostDTO,
   PublicProfileDTO,
+  PushDeviceDTO,
   QuestionDTO,
   WebSocketTicketDTO,
   WorldDTO,
 } from './dto';
 import { HttpContentRepository } from './http-repository';
-import { toComment, toConversation, toMessage, toProfile, toWorld } from './social-adapters';
+import { toComment, toConversation, toMessage, toNotification, toProfile, toWorld } from './social-adapters';
 
 /** Holds the short-lived access token. The refresh token lives in the native cookie jar. */
 export class TokenStore {
@@ -70,6 +73,8 @@ export class HttpAppRepository extends HttpContentRepository implements AppRepos
   private csrfToken: string | null = null;
   private viewer: Profile | null = null;
   private refreshing: Promise<boolean> | null = null;
+  /** This install's push token once registered, so sign-out can stop pushes to it. */
+  private pushToken: string | null = null;
 
   constructor(
     api: ApiClient,
@@ -141,6 +146,12 @@ export class HttpAppRepository extends HttpContentRepository implements AppRepos
   }
 
   async signOut(): Promise<void> {
+    const pushToken = this.pushToken;
+    this.pushToken = null;
+    if (pushToken) {
+      // Best effort: the server keeps the token bound to this install but stops pushing to it.
+      await this.api.delete(`push-devices/${encodeURIComponent(pushToken)}/`).catch(() => undefined);
+    }
     try {
       await this.api.post('auth/logout/', {}, await this.csrfHeaders());
     } finally {
@@ -420,6 +431,31 @@ export class HttpAppRepository extends HttpContentRepository implements AppRepos
 
   async markRead(conversationId: string): Promise<void> {
     await this.api.post(`conversations/${pathId(conversationId)}/mark-read/`);
+  }
+
+  // ---- Notifications --------------------------------------------------------------
+
+  async listNotifications(cursor: string | null): Promise<Page<AppNotification>> {
+    const page = cursor ? await this.api.get<Results<NotificationDTO>>(cursor) : await this.api.get<Results<NotificationDTO>>('notifications/');
+    return { items: items(page).map((n) => toNotification(n, this.resolve)), nextCursor: nextOf(page) };
+  }
+
+  async unreadNotificationCount(): Promise<number> {
+    return (await this.api.get<{ count: number }>('notifications/unread-count/')).count;
+  }
+
+  async markNotificationRead(id: string): Promise<void> {
+    await this.api.post(`notifications/${pathId(id)}/read/`);
+  }
+
+  async markAllNotificationsRead(): Promise<void> {
+    await this.api.post('notifications/read_all/');
+  }
+
+  async registerPushDevice({ token, platform, installId }: PushRegistration): Promise<{ installId: string | null }> {
+    const dto = await this.api.post<PushDeviceDTO>('push-devices/', installId ? { token, platform, install_id: installId } : { token, platform });
+    this.pushToken = token;
+    return { installId: dto.install_id ?? null };
   }
 
   /** Conversation socket with a fresh 60 s ticket per attempt and capped exponential reconnects. */

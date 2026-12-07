@@ -10,6 +10,7 @@ import { useViewer } from '@/core/query/app-queries';
 import { ServerRepositoryProvider, useServer } from '@/core/server-context';
 import { SignInScreen } from '@/features/auth/sign-in-screen';
 import { WelcomeScreen } from '@/features/auth/welcome-screen';
+import { useAppBadge, useNotificationTaps, usePushRegistration } from '@/features/notifications/push';
 import { useAppFonts } from '@/ui/fonts';
 import { dark, fonts, light, usePalette } from '@/ui/theme';
 
@@ -46,16 +47,16 @@ function AppNavigator() {
   if (!config.useMocks && !server) return <WelcomeScreen />;
   return (
     <ServerRepositoryProvider url={server?.url ?? null}>
-      <SessionNavigator />
+      <SessionNavigator serverUrl={server?.url ?? null} />
     </ServerRepositoryProvider>
   );
 }
 
-function SessionNavigator() {
-  const p = usePalette();
+function SessionNavigator({ serverUrl }: { serverUrl: string | null }) {
   const repository = useRepository();
   const viewer = useViewer();
   const waiting = repository.requiresSignIn && viewer.isPending;
+  usePushRegistration(serverUrl, viewer.data?.id ?? null);
 
   useEffect(() => {
     if (!waiting) void SplashScreen.hideAsync();
@@ -64,6 +65,14 @@ function SessionNavigator() {
   if (waiting) return null;
   if (repository.requiresSignIn && !viewer.data) return <SignInScreen />;
 
+  return <SignedInStack />;
+}
+
+/** Hooks here run only while signed in, so taps and badge counts never hit the API signed out. */
+function SignedInStack() {
+  const p = usePalette();
+  useNotificationTaps();
+  useAppBadge();
   return (
     <Stack
       screenOptions={{
@@ -85,6 +94,7 @@ function SessionNavigator() {
       <Stack.Screen name="comments/[id]" options={{ ...sheet, title: 'Comments' }} />
       <Stack.Screen name="new-moment" options={{ presentation: 'fullScreenModal', title: 'New moment' }} />
       <Stack.Screen name="write" options={{ presentation: 'fullScreenModal', title: 'Write' }} />
+      <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
     </Stack>
   );
 }

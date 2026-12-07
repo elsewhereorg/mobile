@@ -91,3 +91,17 @@ export interface ChatConnection {
   sendTyping(typing: boolean): void;
   close(): void;
 }
+
+/** What a notification points at, as the server names it (`target_type`). */
+export type NotificationTarget = 'post' | 'moment' | 'discussion' | 'question' | 'conversation' | 'profile' | 'report' | 'password_reset' | (string & {});
+
+export interface AppNotification {
+  id: string;
+  kind: string;
+  message: string;
+  actor: Author | null;
+  targetType: NotificationTarget;
+  targetId: string;
+  readAt: string | null;
+  createdAt: string;
+}

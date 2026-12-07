@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 export type IconName =
+  | 'bell'
   | 'bookmark'
   | 'check'
   | 'chevron-right'
@@ -39,6 +40,12 @@ export type IconName =
   | 'x';
 
 const drawings: Record<IconName, ReactNode> = {
+  bell: (
+    <>
+      <Path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+      <Path d="M10 21h4" />
+    </>
+  ),
   bookmark: <Path d="M6 3.5h12v17l-6-4-6 4z" />,
   check: <Path d="m4 12 5 5L20 6" />,
   'chevron-right': <Path d="m9 6 6 6-6 6" />,
