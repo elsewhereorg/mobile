@@ -75,6 +75,8 @@ export class HttpAppRepository extends HttpContentRepository implements AppRepos
   private refreshing: Promise<boolean> | null = null;
   /** This install's push token once registered, so sign-out can stop pushes to it. */
   private pushToken: string | null = null;
+  /** The registration in flight, so sign-out can wait for it instead of missing its token. */
+  private pushRegistration: Promise<unknown> | null = null;
 
   constructor(
     api: ApiClient,
@@ -146,6 +148,8 @@ export class HttpAppRepository extends HttpContentRepository implements AppRepos
   }
 
   async signOut(): Promise<void> {
+    await this.pushRegistration;
+    this.pushRegistration = null;
     const pushToken = this.pushToken;
     this.pushToken = null;
     if (pushToken) {
@@ -452,10 +456,14 @@ export class HttpAppRepository extends HttpContentRepository implements AppRepos
     await this.api.post('notifications/read_all/');
   }
 
-  async registerPushDevice({ token, platform, installId }: PushRegistration): Promise<{ installId: string | null }> {
-    const dto = await this.api.post<PushDeviceDTO>('push-devices/', installId ? { token, platform, install_id: installId } : { token, platform });
-    this.pushToken = token;
-    return { installId: dto.install_id ?? null };
+  registerPushDevice({ token, platform, installId }: PushRegistration): Promise<{ installId: string | null }> {
+    const run = (async () => {
+      const dto = await this.api.post<PushDeviceDTO>('push-devices/', installId ? { token, platform, install_id: installId } : { token, platform });
+      this.pushToken = token;
+      return { installId: dto.install_id ?? null };
+    })();
+    this.pushRegistration = run.catch(() => undefined);
+    return run;
   }
 
   /** Conversation socket with a fresh 60 s ticket per attempt and capped exponential reconnects. */

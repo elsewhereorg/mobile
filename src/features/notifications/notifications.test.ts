@@ -94,6 +94,19 @@ describe('HttpAppRepository notifications and push', () => {
     expect(order.indexOf(`DELETE push-devices/${encodeURIComponent(device.token)}/`)).toBeLessThan(order.indexOf('POST auth/logout/'));
   });
 
+  test('sign-out during an in-flight registration still stops pushes to the device', async () => {
+    const { calls, repo } = fake({
+      'POST push-devices/': device,
+      [`DELETE push-devices/${encodeURIComponent(device.token)}/`]: {},
+      'GET auth/csrf/': { csrfToken: 'c' },
+      'POST auth/logout/': {},
+    });
+    const registering = repo.registerPushDevice({ token: device.token, platform: 'ios', installId: null });
+    await repo.signOut();
+    await registering;
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toContain(`DELETE push-devices/${encodeURIComponent(device.token)}/`);
+  });
+
   test('read and read-all hit the server actions', async () => {
     const { calls, repo } = fake({ 'POST notifications/3/read/': {}, 'POST notifications/read_all/': {}, 'GET notifications/unread-count/': { count: 4 } });
     await repo.markNotificationRead('3');
