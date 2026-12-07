@@ -134,3 +134,70 @@ export function hasCustomDesign(page: ProfilePage | null | undefined): page is P
   if (page.mode === 'code') return page.custom_html.trim().length > 0;
   return false;
 }
+
+// ---- Safety -------------------------------------------------------------------
+
+export type RelationKind = 'block' | 'mute';
+
+/** Someone the viewer blocked or muted. */
+export interface Relation {
+  id: string;
+  kind: RelationKind;
+  target: Author;
+  createdAt: string;
+}
+
+export type ReportReason = 'spam' | 'harassment' | 'hate' | 'violence' | 'illegal' | 'other';
+export type ReportTarget = 'post' | 'profile' | 'moment' | 'discussion' | 'question' | 'article' | 'message';
+
+export interface ReportInput {
+  targetType: ReportTarget;
+  targetId: string;
+  reason: ReportReason;
+  details: string;
+}
+
+// ---- Article comments -----------------------------------------------------------
+
+export interface ArticleComment {
+  id: string;
+  author: Author;
+  parentId: string | null;
+  body: string;
+  canDelete: boolean;
+  createdAt: string;
+}
+
+// ---- World management -----------------------------------------------------------
+
+export type WorldRole = 'owner' | 'moderator' | 'member';
+
+export interface WorldMember {
+  id: string;
+  user: Author;
+  role: WorldRole;
+  joinedAt: string;
+}
+
+export type RsvpResponse = 'going' | 'interested';
+
+export interface WorldEvent {
+  id: string;
+  title: string;
+  description: string;
+  location: string;
+  startsAt: string;
+  endsAt: string | null;
+  goingCount: number;
+  interestedCount: number;
+  viewerResponse: RsvpResponse | null;
+}
+
+export interface Announcement {
+  id: string;
+  title: string;
+  body: string;
+  isPinned: boolean;
+  author: Author | null;
+  createdAt: string;
+}

@@ -43,6 +43,11 @@ export interface PostDTO {
   reply_count: number;
   liked: boolean;
   bookmarked: boolean;
+  /** Reposts and quotes: optional so older servers (and fixtures) without them still parse. */
+  repost_of?: Id | null;
+  reposted_post?: PostDTO | { id: Id; unavailable: true } | null;
+  repost_count?: number;
+  reposted?: boolean;
   created_at: IsoDate;
   updated_at: IsoDate;
   /**
@@ -179,6 +184,12 @@ export interface ConversationDTO {
 }
 
 /** Response bodies of interaction endpoints. */
+export interface RepostResponseDTO {
+  id: Id;
+  reposted: boolean;
+  repost_count: number;
+}
+
 export interface PostLikeResponseDTO {
   liked: boolean;
   like_count: number;
@@ -292,4 +303,56 @@ export interface PushDeviceDTO {
   created_at: IsoDate;
   last_seen_at: IsoDate;
   install_id?: string;
+}
+
+/** moderation.UserRelationSerializer */
+export interface UserRelationDTO {
+  id: Id;
+  target: Id;
+  target_handle: string;
+  target_display_name?: string;
+  target_avatar?: string | null;
+  kind: 'block' | 'mute';
+  created_at: IsoDate;
+}
+
+/** publishing.ArticleCommentSerializer */
+export interface ArticleCommentDTO {
+  id: Id;
+  author: MomentAuthorDTO;
+  parent: Id | null;
+  body: string;
+  can_delete: boolean;
+  created_at: IsoDate;
+}
+
+/** communities.WorldMemberSerializer */
+export interface WorldMemberDTO {
+  id: Id;
+  user: UserDTO;
+  role: 'owner' | 'moderator' | 'member';
+  joined_at: IsoDate;
+}
+
+/** communities.WorldEventSerializer */
+export interface WorldEventDTO {
+  id: Id;
+  title: string;
+  description: string;
+  location: string;
+  starts_at: IsoDate;
+  ends_at: IsoDate | null;
+  going_count: number;
+  interested_count: number;
+  viewer_response: 'going' | 'interested' | null;
+}
+
+/** communities.AnnouncementSerializer */
+export interface AnnouncementDTO {
+  id: Id;
+  title: string;
+  body: string;
+  is_pinned: boolean;
+  author: UserDTO | null;
+  created_at: IsoDate;
 }

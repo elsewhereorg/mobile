@@ -20,6 +20,7 @@ import type {
   PaginatedDTO,
   PostDTO,
   PostLikeResponseDTO,
+  RepostResponseDTO,
   QuestionDTO,
   VoteResponseDTO,
 } from './dto';
@@ -138,6 +139,13 @@ export class HttpContentRepository implements ContentRepository {
         else await this.api.delete(`posts/${pathId(id)}/unbookmark/`);
         // The API returns no bookmark count; keep the optimistic metrics.
         return { viewerState: { bookmarked: action.value } };
+      }
+      case 'repost': {
+        // The endpoint toggles; converge like the post like toggle does.
+        if (before.viewerState.reposted === action.value) return {};
+        let res = await this.api.post<RepostResponseDTO>(`posts/${pathId(id)}/repost/`);
+        if (res.reposted !== action.value) res = await this.api.post<RepostResponseDTO>(`posts/${pathId(id)}/repost/`);
+        return { viewerState: { reposted: res.reposted }, metrics: { reposts: res.repost_count } };
       }
       case 'vote':
         return this.vote(before, action.value);

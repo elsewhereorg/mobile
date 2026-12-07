@@ -1,5 +1,7 @@
 import type {
+  Announcement,
   AppNotification,
+  ArticleComment,
   ChatConnection,
   ChatEvent,
   ChatMessage,
@@ -9,11 +11,19 @@ import type {
   PickedMedia,
   Profile,
   ProfilePage,
+  Relation,
+  RelationKind,
+  ReportInput,
+  RsvpResponse,
   World,
+  WorldEvent,
+  WorldMember,
+  WorldRole,
 } from '../content/social';
 import type {
   AnswerNode,
   ArticleNode,
+  Author,
   ContentNode,
   DiscussionNode,
   NodeId,
@@ -33,6 +43,8 @@ export interface ProfilePatch {
 }
 
 export interface NewPost {
+  /** Quote this post: the new post embeds it. Only public posts can be quoted. */
+  quoteOf?: NodeId | null;
   body: string;
   visibility: Visibility;
   /** Reply to a post (threads). */
@@ -125,7 +137,8 @@ export interface AppRepository extends ContentRepository {
   listArticles(params: ListParams): Promise<NodePage>;
   /** The viewer's own articles in every status (Studio). */
   listMyArticles(): Promise<ArticleNode[]>;
-  getArticle(slug: string): Promise<ArticleNode>;
+  /** Slugs are unique per author; pass the author's id when known (links from notifications). */
+  getArticle(slug: string, authorId?: string | null): Promise<ArticleNode>;
   saveArticle(draft: ArticleDraft): Promise<ArticleNode>;
 
   // Worlds and discussions
@@ -142,6 +155,29 @@ export interface AppRepository extends ContentRepository {
   createQuestion(input: { title: string; body: string; topics: string[] }): Promise<QuestionNode>;
   answerQuestion(questionId: NodeId, body: string): Promise<AnswerNode>;
   acceptAnswer(answer: AnswerNode): Promise<void>;
+
+  // Safety: blocks, mutes and reports
+  /** The viewer's blocks and mutes. */
+  listRelations(): Promise<Relation[]>;
+  /** Block or mute (on) or undo it (off). Blocking also removes follows both ways. */
+  setRelation(target: Pick<Author, 'id' | 'handle'>, kind: RelationKind, on: boolean): Promise<void>;
+  report(input: ReportInput): Promise<void>;
+
+  // Article comments
+  getArticleComments(article: ArticleNode): Promise<{ enabled: boolean; comments: ArticleComment[] }>;
+  addArticleComment(article: ArticleNode, body: string, parentId: string | null): Promise<ArticleComment>;
+  deleteArticleComment(article: ArticleNode, commentId: string): Promise<void>;
+
+  // World management
+  /** Members, owner first, and the viewer's own role (null when not a member). */
+  getWorldMembers(world: World): Promise<{ viewerRole: WorldRole | null; members: WorldMember[] }>;
+  setWorldMemberRole(world: World, userId: string, role: 'moderator' | 'member'): Promise<WorldMember>;
+  removeWorldMember(world: World, userId: string): Promise<void>;
+  listWorldEvents(world: World): Promise<WorldEvent[]>;
+  /** Answer an event; null withdraws the answer. */
+  respondToEvent(world: World, eventId: string, response: RsvpResponse | null): Promise<WorldEvent>;
+  listAnnouncements(world: World): Promise<Announcement[]>;
+  createAnnouncement(world: World, input: { title: string; body: string; notifyMembers: boolean }): Promise<Announcement>;
 
   // Messages
   listConversations(): Promise<Conversation[]>;

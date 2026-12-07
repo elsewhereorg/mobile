@@ -11,13 +11,15 @@ import { hasCustomDesign, type Profile } from '@/core/content/social';
 import { appKeys, useNodeList, useViewerId } from '@/core/query/app-queries';
 import { Avatar } from '@/ui/avatar';
 import { useServer } from '@/core/server-context';
-import { Button, Chip, ErrorNote } from '@/ui/kit';
+import { Button, Chip, ErrorNote, IconButton } from '@/ui/kit';
+import { MenuSheet } from '@/ui/menu-sheet';
 import { fadeIn, imageFade } from '@/ui/motion';
 import { fonts, usePalette } from '@/ui/theme';
 import { FeedLoading, FeedMessage } from '../feed/components/feed-states';
 import { NodeList } from '../feed/components/node-list';
 import { formatCount } from '../feed/format';
 import { chatHref, to } from '../navigation/links';
+import { useSafetyMenu } from '../safety/use-safety';
 import { CustomProfileView } from './custom-page/custom-profile-view';
 import { renderProfileDocument } from './custom-page/render-page';
 
@@ -25,6 +27,19 @@ import { renderProfileDocument } from './custom-page/render-page';
  * Web `/@handle`. When the owner designed their own page (web Profile designer: canvas or code), that
  * design is shown first; everyone can switch to the default profile (cover, bio, counts, posts) and back.
  */
+/** Mute, block or report someone else's account. */
+function ProfileMenu({ profile }: { profile: Profile }) {
+  const [open, setOpen] = useState(false);
+  const items = useSafetyMenu(profile);
+  if (items.length === 0) return null;
+  return (
+    <>
+      <IconButton icon="more" label="More actions" size={20} onPress={() => setOpen(true)} />
+      <MenuSheet visible={open} onClose={() => setOpen(false)} title={`@${profile.handle}`} items={items} />
+    </>
+  );
+}
+
 export function ProfileScreen({ handle }: { handle: string }) {
   const p = usePalette();
   const repository = useRepository();
@@ -81,6 +96,7 @@ export function ProfileScreen({ handle }: { handle: string }) {
         <>
           <Button small icon="message-circle" label="Message" loading={message.isPending} onPress={() => message.mutate()} />
           <Button small label={u.isFollowing ? 'Following' : 'Follow'} variant={u.isFollowing ? 'secondary' : 'primary'} onPress={() => follow.mutate(!u.isFollowing)} />
+          <ProfileMenu profile={u} />
         </>
       )}
     </View>
@@ -136,6 +152,9 @@ export function ProfileScreen({ handle }: { handle: string }) {
         <Text style={{ color: p.text, fontFamily: fonts.uiBold }}>{formatCount(u.followingCount)}</Text> following
       </Text>
       <ErrorNote error={follow.error ?? message.error ?? signOut.error} />
+      {self ? (
+        <Button small variant="ghost" icon="slash" label="Blocked and muted" style={{ alignSelf: 'flex-start' }} onPress={() => router.push(to('/blocked'))} />
+      ) : null}
       {self && repository.requiresSignIn ? (
         <Button
           small

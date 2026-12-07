@@ -46,6 +46,13 @@ export function toAuthor(dto: MomentAuthorDTO, resolve: UrlResolver = identity):
 }
 
 export function postToNode(dto: PostDTO, resolve: UrlResolver = identity): PostNode {
+  const nested = dto.reposted_post ?? null;
+  const original = nested && !('unavailable' in nested) ? nested : null;
+  // A plain repost is shown as the original post with a "reposted by" line; likes and
+  // reposts on that card act on the original.
+  if (!dto.body && dto.repost_of != null && original) {
+    return { ...postToNode(original, resolve), repostedBy: toAuthor(dto.author, resolve), feedKey: `repost:${dto.id}` };
+  }
   const id = nodeId('post', dto.id);
   return {
     id,
@@ -76,10 +83,11 @@ export function postToNode(dto: PostDTO, resolve: UrlResolver = identity): PostN
     rootId: null,
     depth: dto.reply_to != null ? 1 : 0,
     visibility: dto.visibility,
-    metrics: { ...EMPTY_METRICS, likes: dto.like_count, replies: dto.reply_count },
-    viewerState: { ...DEFAULT_VIEWER_STATE, liked: dto.liked, bookmarked: dto.bookmarked },
+    metrics: { ...EMPTY_METRICS, likes: dto.like_count, replies: dto.reply_count, reposts: dto.repost_count ?? 0 },
+    viewerState: { ...DEFAULT_VIEWER_STATE, liked: dto.liked, bookmarked: dto.bookmarked, reposted: dto.reposted ?? false },
     createdAt: dto.created_at,
     updatedAt: dto.updated_at,
+    quoted: dto.repost_of != null ? (original ? postToNode(original, resolve) : 'unavailable') : null,
   };
 }
 

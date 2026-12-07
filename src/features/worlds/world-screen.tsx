@@ -1,20 +1,31 @@
 import { Image } from 'expo-image';
 import { imageFade } from '@/ui/motion';
 import { router, Stack } from 'expo-router';
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useNodeList } from '@/core/query/app-queries';
-import { Button } from '@/ui/kit';
+import { Button, Page, Tabs } from '@/ui/kit';
 import { fonts, layout, usePalette } from '@/ui/theme';
 import { FeedLoading, FeedMessage } from '../feed/components/feed-states';
 import { NodeList } from '../feed/components/node-list';
 import { formatCount } from '../feed/format';
 import { to } from '../navigation/links';
 import { useMembership, useWorld } from './use-worlds';
+import { AnnouncementsPanel, EventsPanel, MembersPanel } from './world-panels';
+
+type Tab = 'discussions' | 'announcements' | 'events' | 'members';
+const TABS: readonly { value: Tab; label: string }[] = [
+  { value: 'discussions', label: 'Discussions' },
+  { value: 'announcements', label: 'News' },
+  { value: 'events', label: 'Events' },
+  { value: 'members', label: 'Members' },
+];
 
 /** A World: cover, about, rules, membership and its discussions (web `/worlds/:slug`). */
-export function WorldScreen({ slug }: { slug: string }) {
+export function WorldScreen({ slug, initialTab = 'discussions' }: { slug: string; initialTab?: Tab }) {
   const p = usePalette();
+  const [tab, setTab] = useState<Tab>(initialTab);
   const world = useWorld(slug);
   const membership = useMembership();
   const w = world.data;
@@ -51,14 +62,21 @@ export function WorldScreen({ slug }: { slug: string }) {
           <Button label="New discussion" icon="edit" onPress={() => router.push(to(`/new-discussion?worldId=${encodeURIComponent(w.id)}`))} />
         ) : null}
       </View>
-      <Text style={[styles.section, { color: p.text }]}>Discussions</Text>
+      <Tabs options={TABS} value={tab} onChange={setTab} />
     </View>
   );
 
   return (
     <>
       <Stack.Screen options={{ title: w.name }} />
-      <NodeList list={list} header={header} emptyTitle="No discussions yet" emptyBody={w.isMember ? 'Start the first one.' : 'Join to start one.'} />
+      {tab === 'discussions' ? (
+        <NodeList list={list} header={header} emptyTitle="No discussions yet" emptyBody={w.isMember ? 'Start the first one.' : 'Join to start one.'} />
+      ) : (
+        <Page>
+          {header}
+          {tab === 'announcements' ? <AnnouncementsPanel world={w} /> : tab === 'events' ? <EventsPanel world={w} /> : <MembersPanel world={w} />}
+        </Page>
+      )}
     </>
   );
 }
@@ -72,5 +90,4 @@ const styles = StyleSheet.create({
   rulesTitle: { fontFamily: fonts.uiBold, fontSize: 13 },
   rulesText: { fontFamily: fonts.ui, fontSize: 13.5, lineHeight: 19 },
   actions: { flexDirection: 'row', gap: 10 },
-  section: { fontFamily: fonts.brand, fontSize: 19, letterSpacing: -0.5, marginTop: 10 },
 });

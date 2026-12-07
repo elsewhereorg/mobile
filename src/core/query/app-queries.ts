@@ -23,7 +23,12 @@ export const appKeys = {
   studio: ['app', 'studio'] as const,
   search: (query: string) => ['app', 'search', query] as const,
   people: (query: string) => ['app', 'people', query] as const,
-  article: (slug: string) => ['content', 'article', slug] as const,
+  article: (slug: string, authorId?: string | null) => ['content', 'article', slug, authorId ?? ''] as const,
+  relations: ['app', 'relations'] as const,
+  articleComments: (id: NodeId) => ['app', 'article-comments', id] as const,
+  worldMembers: (slug: string) => ['app', 'world', slug, 'members'] as const,
+  worldEvents: (slug: string) => ['app', 'world', slug, 'events'] as const,
+  worldAnnouncements: (slug: string) => ['app', 'world', slug, 'announcements'] as const,
   replies: (id: NodeId) => ['content', 'thread', 'replies', id] as const,
 };
 

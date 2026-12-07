@@ -146,9 +146,20 @@ export interface ContentNodeBase {
   updatedAt: string | null;
   /** Client-only: true while an optimistic create is in flight. */
   pending?: boolean;
+  /**
+   * List key when the same node appears more than once in a feed (a plain repost shows the
+   * original post under the reposter's name). Interactions still target `id`.
+   */
+  feedKey?: string;
 }
 
-export type PostNode = ContentNodeBase & { kind: 'post' };
+export type PostNode = ContentNodeBase & {
+  kind: 'post';
+  /** Set when this card is someone's plain repost of the post. */
+  repostedBy?: Author | null;
+  /** The post this one quotes; 'unavailable' once it is deleted, hidden or no longer public. */
+  quoted?: PostNode | 'unavailable' | null;
+};
 export type ReelNode = ContentNodeBase & { kind: 'reel'; expiresAt: string | null };
 export type ArticleNode = ContentNodeBase & { kind: 'article'; article: ArticleExtras };
 export type QuestionNode = ContentNodeBase & { kind: 'question'; question: QuestionExtras };

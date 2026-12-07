@@ -8,13 +8,14 @@ import type { ContentKind, ContentNode, Metrics, ViewerState, Vote } from './typ
 export type Interaction =
   | { type: 'like'; value: boolean }
   | { type: 'bookmark'; value: boolean }
+  | { type: 'repost'; value: boolean }
   | { type: 'vote'; value: Vote };
 
 export type InteractionType = Interaction['type'];
 
 /** Which interactions the backend supports per kind (mirrors the Django viewsets). */
 export const CAPABILITIES: Record<ContentKind, readonly InteractionType[]> = {
-  post: ['like', 'bookmark'],
+  post: ['like', 'bookmark', 'repost'],
   reel: ['like'],
   article: [],
   question: [],
@@ -52,6 +53,14 @@ export function applyInteraction<N extends ContentNode>(node: N, action: Interac
         metrics: { bookmarks: Math.max(0, node.metrics.bookmarks + delta) },
       });
     }
+    case 'repost': {
+      if (node.viewerState.reposted === action.value) return node;
+      const delta = action.value ? 1 : -1;
+      return patchNode(node, {
+        viewerState: { reposted: action.value },
+        metrics: { reposts: Math.max(0, node.metrics.reposts + delta) },
+      });
+    }
     case 'vote': {
       if (node.viewerState.vote === action.value) return node;
       return patchNode(node, {
@@ -73,6 +82,8 @@ export function currentInteraction(node: ContentNode, type: InteractionType): In
       return { type, value: node.viewerState.liked };
     case 'bookmark':
       return { type, value: node.viewerState.bookmarked };
+    case 'repost':
+      return { type, value: node.viewerState.reposted };
     case 'vote':
       return { type, value: node.viewerState.vote };
   }

@@ -37,9 +37,46 @@ export type IconName =
   | 'video'
   | 'volume'
   | 'volume-x'
-  | 'x';
+  | 'x'
+  | 'repeat'
+  | 'flag'
+  | 'calendar'
+  | 'slash'
+  | 'pin';
 
 const drawings: Record<IconName, ReactNode> = {
+  repeat: (
+    <>
+      <Path d="m17 2 4 4-4 4" />
+      <Path d="M3 11V9a3 3 0 0 1 3-3h15" />
+      <Path d="m7 22-4-4 4-4" />
+      <Path d="M21 13v2a3 3 0 0 1-3 3H3" />
+    </>
+  ),
+  flag: (
+    <>
+      <Path d="M5 21V4" />
+      <Path d="M5 4h11l-2 4 2 4H5" />
+    </>
+  ),
+  calendar: (
+    <>
+      <Path d="M4 6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" />
+      <Path d="M4 10h16M8 3v4M16 3v4" />
+    </>
+  ),
+  slash: (
+    <>
+      <Path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z" />
+      <Path d="m5.6 5.6 12.8 12.8" />
+    </>
+  ),
+  pin: (
+    <>
+      <Path d="M9 4h6l-1 6 3 3H7l3-3z" />
+      <Path d="M12 13v8" />
+    </>
+  ),
   bell: (
     <>
       <Path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />

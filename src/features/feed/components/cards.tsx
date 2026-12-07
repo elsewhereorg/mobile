@@ -1,13 +1,15 @@
 import { Image } from 'expo-image';
 import { imageFade } from '@/ui/motion';
 import { memo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { ArticleNode, ContentNode, DiscussionNode, MediaAsset, PostNode, QuestionNode, ReelNode } from '@/core/content/types';
 import { Icon } from '@/ui/icons';
 import { fonts, layout, usePalette } from '@/ui/theme';
 import { useIsActiveMedia } from '../active-media';
-import { BodyText, FeedCard } from './feed-card';
+import { openNode } from '../../navigation/links';
+import { formatTimestamp } from '../format';
+import { BodyText, FeedCard, MentionText } from './feed-card';
 import { ImageGallery, InlineVideo, useContentWidth } from './media';
 
 const images = (media: MediaAsset[]) =>
@@ -29,9 +31,39 @@ export const PostCard = memo(function PostCard({ node }: { node: PostNode }) {
         // Keyed so a recycled cell starts its carousel at the first image.
         <ImageGallery key={node.id} images={gallery} />
       ) : null}
+      {node.quoted ? <QuotedPost quoted={node.quoted} /> : null}
     </FeedCard>
   );
 });
+
+/** The post a quote embeds (web `.quoted-post`), one level deep. */
+export function QuotedPost({ quoted }: { quoted: PostNode | 'unavailable' }) {
+  const p = usePalette();
+  if (quoted === 'unavailable') {
+    return (
+      <View style={[styles.quote, { borderColor: p.border }]}>
+        <Text style={[styles.quoteGone, { color: p.textTertiary }]}>This post is no longer available.</Text>
+      </View>
+    );
+  }
+  return (
+    <Pressable
+      onPress={() => openNode(quoted)}
+      accessibilityRole="link"
+      accessibilityLabel={`Quoted post by ${quoted.author.displayName}`}
+      style={({ pressed }) => [styles.quote, { borderColor: p.border }, pressed && { backgroundColor: p.surfaceSoft }]}
+    >
+      <Text style={[styles.quoteMeta, { color: p.textTertiary }]} numberOfLines={1}>
+        <Text style={{ color: p.text, fontFamily: fonts.uiBold }}>{quoted.author.displayName}</Text> @{quoted.author.handle} · {formatTimestamp(quoted.createdAt)}
+      </Text>
+      {quoted.bodyText ? (
+        <Text style={[styles.quoteBody, { color: p.text }]} numberOfLines={5}>
+          <MentionText text={quoted.bodyText} linked={false} />
+        </Text>
+      ) : null}
+    </Pressable>
+  );
+}
 
 /** Moment (reel) preview: caption + vertical media cropped to 4:5. */
 export const ReelCard = memo(function ReelCard({ node }: { node: ReelNode }) {
@@ -164,6 +196,10 @@ export function FeedItem({ node }: { node: ContentNode }) {
 }
 
 const styles = StyleSheet.create({
+  quote: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, paddingHorizontal: 13, paddingVertical: 11, gap: 5 },
+  quoteMeta: { fontFamily: fonts.ui, fontSize: 12.5, lineHeight: 17 },
+  quoteBody: { fontFamily: fonts.text, fontSize: 15, lineHeight: 22 },
+  quoteGone: { fontFamily: fonts.ui, fontSize: 13.5, fontStyle: 'italic' },
   cover: {
     borderRadius: layout.mediaRadius,
     overflow: 'hidden',

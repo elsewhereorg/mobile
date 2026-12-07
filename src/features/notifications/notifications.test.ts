@@ -19,6 +19,19 @@ describe('notificationHref', () => {
     expect(notificationHref({ targetType: 'profile', targetId: '5' })).toBeNull();
   });
 
+  test('Worlds open the tab the notification is about', () => {
+    expect(notificationHref({ targetType: 'world', targetId: 'night-walkers' })).toBe('/world/night-walkers');
+    expect(notificationHref({ targetType: 'world', targetId: 'night-walkers', kind: 'announcement' })).toBe('/world/night-walkers?tab=announcements');
+    expect(notificationHref({ targetType: 'world', targetId: 'night-walkers', kind: 'world_role' })).toBe('/world/night-walkers?tab=members');
+    expect(notificationHref({ targetType: 'world', targetId: '../admin' })).toBeNull();
+  });
+
+  test('articles carry their author, since slugs are unique per author', () => {
+    expect(notificationHref({ targetType: 'article', targetId: '12/field-notes' })).toBe('/article/field-notes?author=12');
+    expect(notificationHref({ targetType: 'article', targetId: 'field-notes' })).toBeNull();
+    expect(notificationHref({ targetType: 'article', targetId: '12/../x' })).toBeNull();
+  });
+
   test('targets without a screen, and non-numeric ids, go nowhere', () => {
     expect(notificationHref({ targetType: 'report', targetId: '3' })).toBeNull();
     expect(notificationHref({ targetType: 'password_reset', targetId: '3' })).toBeNull();
@@ -28,7 +41,7 @@ describe('notificationHref', () => {
 
 describe('parsePushData', () => {
   test('reads the server push payload', () => {
-    expect(parsePushData({ id: 4, kind: 'like', target_type: 'post', target_id: '7' })).toEqual({ id: '4', targetType: 'post', targetId: '7' });
+    expect(parsePushData({ id: 4, kind: 'like', target_type: 'post', target_id: '7' })).toEqual({ id: '4', kind: 'like', targetType: 'post', targetId: '7' });
   });
   test('rejects anything else', () => {
     expect(parsePushData(null)).toBeNull();

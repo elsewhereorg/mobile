@@ -95,6 +95,8 @@ function SignedInStack() {
       <Stack.Screen name="new-moment" options={{ presentation: 'fullScreenModal', title: 'New moment' }} />
       <Stack.Screen name="write" options={{ presentation: 'fullScreenModal', title: 'Write' }} />
       <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
+      <Stack.Screen name="report" options={{ ...sheet, title: 'Report' }} />
+      <Stack.Screen name="blocked" options={{ title: 'Blocked and muted' }} />
     </Stack>
   );
 }

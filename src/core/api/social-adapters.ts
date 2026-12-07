@@ -1,6 +1,11 @@
-import type { AppNotification, ChatMessage, Comment, Conversation, Profile, ProfilePage, World } from '../content/social';
+import type { Announcement, AppNotification, ArticleComment, ChatMessage, Comment, Conversation, Profile, ProfilePage, Relation, World, WorldEvent, WorldMember } from '../content/social';
 import { toAuthor, type UrlResolver } from './adapters';
 import type {
+  AnnouncementDTO,
+  ArticleCommentDTO,
+  UserRelationDTO,
+  WorldEventDTO,
+  WorldMemberDTO,
   StudioSiteDTO,
   ConversationDTO,
   CurrentUserDTO,
@@ -119,4 +124,32 @@ export function toProfilePage(dto: StudioSiteDTO, resolve: UrlResolver = identit
     posts: dto.posts ?? [],
     moments: (dto.moments ?? []).map((m) => ({ ...m, media: resolve(m.media) })),
   };
+}
+
+export function relationFromDTO(dto: UserRelationDTO, resolve: UrlResolver): Relation {
+  return {
+    id: String(dto.id),
+    kind: dto.kind,
+    target: toAuthor({ id: dto.target, handle: dto.target_handle, display_name: dto.target_display_name ?? '', avatar: dto.target_avatar ?? null }, resolve),
+    createdAt: dto.created_at,
+  };
+}
+
+export function articleCommentFromDTO(dto: ArticleCommentDTO, resolve: UrlResolver): ArticleComment {
+  return { id: String(dto.id), author: toAuthor(dto.author, resolve), parentId: dto.parent != null ? String(dto.parent) : null, body: dto.body, canDelete: dto.can_delete, createdAt: dto.created_at };
+}
+
+export function worldMemberFromDTO(dto: WorldMemberDTO, resolve: UrlResolver): WorldMember {
+  return { id: String(dto.id), user: toAuthor(dto.user, resolve), role: dto.role, joinedAt: dto.joined_at };
+}
+
+export function worldEventFromDTO(dto: WorldEventDTO): WorldEvent {
+  return {
+    id: String(dto.id), title: dto.title, description: dto.description, location: dto.location,
+    startsAt: dto.starts_at, endsAt: dto.ends_at, goingCount: dto.going_count, interestedCount: dto.interested_count, viewerResponse: dto.viewer_response,
+  };
+}
+
+export function announcementFromDTO(dto: AnnouncementDTO, resolve: UrlResolver): Announcement {
+  return { id: String(dto.id), title: dto.title, body: dto.body, isPinned: dto.is_pinned, author: dto.author ? toAuthor(dto.author, resolve) : null, createdAt: dto.created_at };
 }

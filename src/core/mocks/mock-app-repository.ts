@@ -14,12 +14,13 @@ import type { NodeThread } from '../api/repository';
 import type { MessageDTO, UserDTO, WorldDTO } from '../api/dto';
 import { toMessage, toProfile, toWorld } from '../api/social-adapters';
 import { nodeId, parseNodeId } from '../content/ids';
-import type { AppNotification, ChatConnection, ChatEvent, ChatMessage, Comment, Conversation, Page, Profile, ProfilePage, World } from '../content/social';
+import type { Announcement, AppNotification, ArticleComment, ChatConnection, ChatEvent, ChatMessage, Comment, Conversation, Page, Profile, ProfilePage, Relation, RelationKind, ReportInput, RsvpResponse, World, WorldEvent, WorldMember, WorldRole } from '../content/social';
 import {
   DEFAULT_VIEWER_STATE,
   EMPTY_METRICS,
   type AnswerNode,
   type ArticleNode,
+  type Author,
   type ContentNode,
   type DiscussionNode,
   type NodeId,
@@ -346,6 +347,10 @@ export class MockAppRepository extends MockContentRepository implements AppRepos
       created_at: now(),
       updated_at: now(),
     });
+    if (input.quoteOf) {
+      const original = this.store.get(input.quoteOf);
+      node.quoted = original?.kind === 'post' && original.visibility === 'public' ? original : 'unavailable';
+    }
     this.store.set(node.id, node);
     this.bump(input.replyTo ?? null, (p) => ({ ...p, metrics: { ...p.metrics, replies: p.metrics.replies + 1 } }));
     return node;
@@ -445,9 +450,9 @@ export class MockAppRepository extends MockContentRepository implements AppRepos
       .sort((a, b) => (b.updatedAt ?? b.createdAt).localeCompare(a.updatedAt ?? a.createdAt));
   }
 
-  async getArticle(slug: string): Promise<ArticleNode> {
+  async getArticle(slug: string, authorId?: string | null): Promise<ArticleNode> {
     await this.delay();
-    const found = [...this.store.values()].find((n): n is ArticleNode => n.kind === 'article' && n.article.slug === slug);
+    const found = [...this.store.values()].find((n): n is ArticleNode => n.kind === 'article' && n.article.slug === slug && (!authorId || n.author.id === authorId));
     if (!found) throw new Error('This article no longer exists.');
     return found;
   }
@@ -778,5 +783,138 @@ export class MockAppRepository extends MockContentRepository implements AppRepos
 
   async registerPushDevice({ installId }: PushRegistration): Promise<{ installId: string | null }> {
     return { installId: installId ? null : `mock-install-${this.nextId()}` };
+  }
+  // ---- Safety ----------------------------------------------------------------------
+
+  private readonly relations: Relation[] = [];
+  readonly reports: ReportInput[] = [];
+
+  async listRelations(): Promise<Relation[]> {
+    await this.delay();
+    return [...this.relations];
+  }
+
+  async setRelation(target: Pick<Author, 'id' | 'handle'>, kind: RelationKind, on: boolean): Promise<void> {
+    await this.delay();
+    const index = this.relations.findIndex((r) => r.kind === kind && r.target.id === target.id);
+    if (on && index === -1) {
+      const user = Object.values(USERS).find((u) => String(u.id) === target.id);
+      this.relations.unshift({ id: String(this.nextId()), kind, target: user ? toAuthor(user) : { id: target.id, handle: target.handle, displayName: '', avatarUrl: null }, createdAt: now() });
+      if (kind === 'block') this.following.delete(target.id);
+    }
+    if (!on && index !== -1) this.relations.splice(index, 1);
+  }
+
+  async report(input: ReportInput): Promise<void> {
+    await this.delay();
+    this.reports.push(input);
+  }
+
+  // ---- Article comments ---------------------------------------------------------------
+
+  private readonly articleComments = new Map<string, ArticleComment[]>();
+
+  async getArticleComments(article: ArticleNode): Promise<{ enabled: boolean; comments: ArticleComment[] }> {
+    await this.delay();
+    return { enabled: true, comments: [...(this.articleComments.get(article.id) ?? [])] };
+  }
+
+  async addArticleComment(article: ArticleNode, body: string, parentId: string | null): Promise<ArticleComment> {
+    await this.delay();
+    const comment: ArticleComment = { id: String(this.nextId()), author: this.viewerAuthor, parentId, body, canDelete: true, createdAt: now() };
+    this.articleComments.set(article.id, [...(this.articleComments.get(article.id) ?? []), comment]);
+    return comment;
+  }
+
+  async deleteArticleComment(article: ArticleNode, commentId: string): Promise<void> {
+    await this.delay();
+    this.articleComments.set(article.id, (this.articleComments.get(article.id) ?? []).filter((c) => c.id !== commentId && c.parentId !== commentId));
+  }
+
+  // ---- World management -----------------------------------------------------------------
+
+  private readonly worldMembers = new Map<string, WorldMember[]>();
+  private readonly worldEvents = new Map<string, WorldEvent[]>();
+  private readonly worldAnnouncements = new Map<string, Announcement[]>();
+
+  private membersOf(world: World): WorldMember[] {
+    let members = this.worldMembers.get(world.id);
+    if (!members) {
+      const others = Object.values(USERS).filter((u) => String(u.id) !== String(this.viewer.id) && String(u.id) !== world.owner.id).slice(0, 3);
+      members = [
+        { id: `${world.id}-owner`, user: world.owner, role: 'owner', joinedAt: world.createdAt },
+        ...others.map((u, i): WorldMember => ({ id: `${world.id}-${u.id}`, user: toAuthor(u), role: i === 0 ? 'moderator' : 'member', joinedAt: world.createdAt })),
+      ];
+      this.worldMembers.set(world.id, members);
+    }
+    const isMember = this.worlds.get(world.id)?.is_member ?? world.isMember;
+    const viewerId = String(this.viewer.id);
+    const withViewer = members.filter((m) => m.user.id !== viewerId || world.owner.id === viewerId);
+    if (isMember && world.owner.id !== viewerId) withViewer.push({ id: `${world.id}-viewer`, user: this.viewerAuthor, role: 'member', joinedAt: now() });
+    return withViewer;
+  }
+
+  async getWorldMembers(world: World): Promise<{ viewerRole: WorldRole | null; members: WorldMember[] }> {
+    await this.delay();
+    const members = this.membersOf(world);
+    const viewer = members.find((m) => m.user.id === String(this.viewer.id));
+    return { viewerRole: viewer?.role ?? null, members };
+  }
+
+  async setWorldMemberRole(world: World, userId: string, role: 'moderator' | 'member'): Promise<WorldMember> {
+    await this.delay();
+    const members = this.membersOf(world);
+    const member = members.find((m) => m.user.id === userId);
+    if (!member || member.role === 'owner') throw new Error('The owner\'s role cannot be changed.');
+    member.role = role;
+    return { ...member };
+  }
+
+  async removeWorldMember(world: World, userId: string): Promise<void> {
+    await this.delay();
+    this.worldMembers.set(world.id, this.membersOf(world).filter((m) => m.user.id !== userId || m.role === 'owner'));
+  }
+
+  async listWorldEvents(world: World): Promise<WorldEvent[]> {
+    await this.delay();
+    return this.eventsOf(world).map((e) => ({ ...e }));
+  }
+
+  private eventsOf(world: World): WorldEvent[] {
+    if (!this.worldEvents.has(world.id)) {
+      const start = new Date(Date.now() + 3 * 86_400_000);
+      start.setHours(18, 0, 0, 0);
+      this.worldEvents.set(world.id, [{ id: `${world.id}-e1`, title: `${world.name} meetup`, description: 'An evening to meet the people behind the posts.', location: 'Community hall', startsAt: start.toISOString(), endsAt: new Date(start.getTime() + 2 * 3_600_000).toISOString(), goingCount: 6, interestedCount: 3, viewerResponse: null }]);
+    }
+    return this.worldEvents.get(world.id) ?? [];
+  }
+
+  async respondToEvent(world: World, eventId: string, response: RsvpResponse | null): Promise<WorldEvent> {
+    await this.delay();
+    const event = this.eventsOf(world).find((e) => e.id === eventId);
+    if (!event) throw new Error('This event no longer exists.');
+    const count = (r: RsvpResponse | null, delta: number) => {
+      if (r === 'going') event.goingCount += delta;
+      if (r === 'interested') event.interestedCount += delta;
+    };
+    count(event.viewerResponse, -1);
+    count(response, 1);
+    event.viewerResponse = response;
+    return { ...event };
+  }
+
+  async listAnnouncements(world: World): Promise<Announcement[]> {
+    await this.delay();
+    if (!this.worldAnnouncements.has(world.id)) {
+      this.worldAnnouncements.set(world.id, [{ id: `${world.id}-a1`, title: `Welcome to ${world.name}`, body: 'Read the rules, say hello in a discussion, and keep it kind.', isPinned: true, author: world.owner, createdAt: world.createdAt }]);
+    }
+    return [...(this.worldAnnouncements.get(world.id) ?? [])];
+  }
+
+  async createAnnouncement(world: World, input: { title: string; body: string; notifyMembers: boolean }): Promise<Announcement> {
+    await this.delay();
+    const announcement: Announcement = { id: String(this.nextId()), title: input.title, body: input.body, isPinned: false, author: this.viewerAuthor, createdAt: now() };
+    this.worldAnnouncements.set(world.id, [announcement, ...(await this.listAnnouncements(world))]);
+    return announcement;
   }
 }

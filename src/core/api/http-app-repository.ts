@@ -1,8 +1,9 @@
 import { parseNodeId } from '../content/ids';
-import type { AppNotification, ChatConnection, ChatEvent, ChatMessage, Comment, Conversation, Page, Profile, ProfilePage, World } from '../content/social';
+import type { Announcement, AppNotification, ArticleComment, ChatConnection, ChatEvent, ChatMessage, Comment, Conversation, Page, Profile, ProfilePage, Relation, RelationKind, ReportInput, RsvpResponse, World, WorldEvent, WorldMember, WorldRole } from '../content/social';
 import type {
   AnswerNode,
   ArticleNode,
+  Author,
   ContentNode,
   DiscussionNode,
   NodeId,
@@ -46,9 +47,14 @@ import type {
   StudioSiteDTO,
   WebSocketTicketDTO,
   WorldDTO,
+  AnnouncementDTO,
+  ArticleCommentDTO,
+  UserRelationDTO,
+  WorldEventDTO,
+  WorldMemberDTO,
 } from './dto';
 import { HttpContentRepository } from './http-repository';
-import { toComment, toConversation, toMessage, toNotification, toProfile, toProfilePage, toWorld } from './social-adapters';
+import { announcementFromDTO, articleCommentFromDTO, relationFromDTO, toComment, toConversation, toMessage, toNotification, toProfile, toProfilePage, toWorld, worldEventFromDTO, worldMemberFromDTO } from './social-adapters';
 
 /** Holds the short-lived access token. The refresh token lives in the native cookie jar. */
 export class TokenStore {
@@ -258,6 +264,7 @@ export class HttpAppRepository extends HttpContentRepository implements AppRepos
       body: input.body,
       visibility: input.visibility,
       reply_to: input.replyTo ? Number(parseNodeId(input.replyTo).remoteId) : null,
+      ...(input.quoteOf ? { repost_of: Number(parseNodeId(input.quoteOf).remoteId) } : {}),
     });
     return postToNode(dto, this.resolve);
   }
@@ -334,8 +341,9 @@ export class HttpAppRepository extends HttpContentRepository implements AppRepos
     return all.map((d) => articleToNode(d, this.resolve));
   }
 
-  async getArticle(slug: string): Promise<ArticleNode> {
-    return articleToNode(await this.api.get<BlogArticleDTO>(`blogs/${encodeURIComponent(slug)}/`), this.resolve);
+  async getArticle(slug: string, authorId?: string | null): Promise<ArticleNode> {
+    const query = authorId && /^\d+$/.test(authorId) ? { author: authorId } : undefined;
+    return articleToNode(await this.api.get<BlogArticleDTO>(`blogs/${encodeURIComponent(slug)}/`, query), this.resolve);
   }
 
   async saveArticle(draft: ArticleDraft): Promise<ArticleNode> {
@@ -551,6 +559,93 @@ export class HttpAppRepository extends HttpContentRepository implements AppRepos
   }
 
   // ---- Helpers ---------------------------------------------------------------
+
+  // ---- Safety ------------------------------------------------------------------
+
+  async listRelations(): Promise<Relation[]> {
+    return (await this.allPages<UserRelationDTO>('relations/')).map((d) => relationFromDTO(d, this.resolve));
+  }
+
+  async setRelation(target: Pick<Author, 'id' | 'handle'>, kind: RelationKind, on: boolean): Promise<void> {
+    const existing = (await this.allPages<UserRelationDTO>('relations/', { kind })).find((r) => String(r.target) === target.id);
+    if (on && !existing) await this.api.post('relations/', { target: Number(target.id), kind });
+    if (!on && existing) await this.api.delete(`relations/${pathId(String(existing.id))}/`);
+  }
+
+  async report(input: ReportInput): Promise<void> {
+    await this.api.post('reports/', { target_type: input.targetType, target_id: input.targetId, reason: input.reason, details: input.details });
+  }
+
+  // ---- Article comments ----------------------------------------------------------
+
+  /** Slugs are unique per author, so every comment call pins the article's author. */
+  private commentsPath(article: ArticleNode, suffix = '') {
+    return `blogs/${encodeURIComponent(article.article.slug)}/comments/${suffix}`;
+  }
+
+  private commentsQuery(article: ArticleNode) {
+    return { author: article.author.id };
+  }
+
+  async getArticleComments(article: ArticleNode): Promise<{ enabled: boolean; comments: ArticleComment[] }> {
+    const res = await this.api.get<{ comments_enabled: boolean; results: ArticleCommentDTO[] }>(this.commentsPath(article), this.commentsQuery(article));
+    return { enabled: res.comments_enabled, comments: res.results.map((d) => articleCommentFromDTO(d, this.resolve)) };
+  }
+
+  async addArticleComment(article: ArticleNode, body: string, parentId: string | null): Promise<ArticleComment> {
+    const dto = await this.api.request<ArticleCommentDTO>(this.commentsPath(article), {
+      method: 'POST',
+      query: this.commentsQuery(article),
+      body: { body, parent: parentId ? Number(parentId) : null },
+    });
+    return articleCommentFromDTO(dto, this.resolve);
+  }
+
+  async deleteArticleComment(article: ArticleNode, commentId: string): Promise<void> {
+    await this.api.request(this.commentsPath(article, `${pathId(commentId)}/`), { method: 'DELETE', query: this.commentsQuery(article) });
+  }
+
+  // ---- World management ----------------------------------------------------------
+
+  async getWorldMembers(world: World): Promise<{ viewerRole: WorldRole | null; members: WorldMember[] }> {
+    type MembersPage = Results<WorldMemberDTO> & { viewer_role?: WorldRole | null };
+    let page = await this.api.get<MembersPage>(`worlds/${encodeURIComponent(world.slug)}/members/`);
+    const viewerRole = page.viewer_role ?? null;
+    const out = [...items(page)];
+    for (let i = 1; i < 10 && nextOf(page); i += 1) {
+      page = await this.api.get<MembersPage>(nextOf(page) as string);
+      out.push(...items(page));
+    }
+    return { viewerRole, members: out.map((d) => worldMemberFromDTO(d, this.resolve)) };
+  }
+
+  async setWorldMemberRole(world: World, userId: string, role: 'moderator' | 'member'): Promise<WorldMember> {
+    return worldMemberFromDTO(await this.api.patch<WorldMemberDTO>(`worlds/${encodeURIComponent(world.slug)}/members/${pathId(userId)}/`, { role }), this.resolve);
+  }
+
+  async removeWorldMember(world: World, userId: string): Promise<void> {
+    await this.api.delete(`worlds/${encodeURIComponent(world.slug)}/members/${pathId(userId)}/`);
+  }
+
+  async listWorldEvents(world: World): Promise<WorldEvent[]> {
+    const res = await this.api.get<{ results: WorldEventDTO[] }>(`worlds/${encodeURIComponent(world.slug)}/events/`);
+    return res.results.map(worldEventFromDTO);
+  }
+
+  async respondToEvent(world: World, eventId: string, response: RsvpResponse | null): Promise<WorldEvent> {
+    const path = `worlds/${encodeURIComponent(world.slug)}/events/${pathId(eventId)}/rsvp/`;
+    return worldEventFromDTO(response ? await this.api.post<WorldEventDTO>(path, { response }) : await this.api.delete<WorldEventDTO>(path));
+  }
+
+  async listAnnouncements(world: World): Promise<Announcement[]> {
+    const res = await this.api.get<{ results: AnnouncementDTO[] }>(`worlds/${encodeURIComponent(world.slug)}/announcements/`);
+    return res.results.map((d) => announcementFromDTO(d, this.resolve));
+  }
+
+  async createAnnouncement(world: World, input: { title: string; body: string; notifyMembers: boolean }): Promise<Announcement> {
+    const dto = await this.api.post<AnnouncementDTO>(`worlds/${encodeURIComponent(world.slug)}/announcements/`, { title: input.title, body: input.body, notify_members: input.notifyMembers });
+    return announcementFromDTO(dto, this.resolve);
+  }
 
   private async nodePage<T>(
     path: string,

@@ -13,14 +13,15 @@ import { formatTimestamp } from '../feed/format';
 import { AuthorLine } from '../threads/node-header';
 import { to } from '../navigation/links';
 import { ArticleBody } from './article-body';
+import { ArticleComments } from './article-comments';
 
 /** The long-form reader: serif body, generous measure, author and reading time. */
-export function ArticleScreen({ slug }: { slug: string }) {
+export function ArticleScreen({ slug, authorId = null }: { slug: string; authorId?: string | null }) {
   const p = usePalette();
   const { width } = useWindowDimensions();
   const repository = useRepository();
   const viewerId = useViewerId();
-  const article = useQuery({ queryKey: appKeys.article(slug), queryFn: () => repository.getArticle(slug) });
+  const article = useQuery({ queryKey: appKeys.article(slug, authorId), queryFn: () => repository.getArticle(slug, authorId) });
 
   if (article.isPending) return <FeedLoading label="Loading article…" />;
   const a = article.data;
@@ -54,6 +55,7 @@ export function ArticleScreen({ slug }: { slug: string }) {
         {a.article.tags.map((t) => `#${t}`).join('  ')}
         {a.article.tags.length ? '\n' : ''}Published {formatTimestamp(a.createdAt)}
       </Text>
+      {a.article.status === 'published' ? <ArticleComments article={a} /> : null}
     </Page>
   );
 }

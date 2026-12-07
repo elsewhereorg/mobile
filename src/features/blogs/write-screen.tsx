@@ -81,6 +81,7 @@ function Editor({ slug, initial }: { slug: string | undefined; initial: LocalDra
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       appJson.remove(draftKey(slug));
       client.setQueryData(appKeys.article(article.article.slug), article);
+      client.setQueryData(appKeys.article(article.article.slug, article.author.id), article);
       void client.invalidateQueries({ queryKey: appKeys.studio });
       await invalidateContentLists(client);
       if (article.article.status === 'published') router.replace(to(`/article/${encodeURIComponent(article.article.slug)}`));

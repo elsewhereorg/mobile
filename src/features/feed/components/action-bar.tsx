@@ -1,5 +1,6 @@
 import * as Haptics from 'expo-haptics';
-import { memo, useEffect, useRef } from 'react';
+import { router } from 'expo-router';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 
@@ -7,8 +8,9 @@ import { supports } from '@/core/content/interactions';
 import type { ContentNode } from '@/core/content/types';
 import { useNodeInteraction } from '@/core/query/interactions';
 import { Icon, type IconName } from '@/ui/icons';
+import { MenuSheet } from '@/ui/menu-sheet';
 import { fonts, layout, usePalette } from '@/ui/theme';
-import { openNode } from '../../navigation/links';
+import { openNode, to } from '../../navigation/links';
 import { formatCount } from '../format';
 
 interface PillProps {
@@ -60,6 +62,9 @@ export const ActionBar = memo(function ActionBar({ node }: { node: ContentNode }
   const { liked, bookmarked } = node.viewerState;
   const canLike = supports(node, 'like');
   const canBookmark = supports(node, 'bookmark');
+  const canRepost = supports(node, 'repost') && node.visibility === 'public';
+  const { reposted } = node.viewerState;
+  const [repostMenu, setRepostMenu] = useState(false);
 
   return (
     <View style={styles.bar}>
@@ -84,6 +89,33 @@ export const ActionBar = memo(function ActionBar({ node }: { node: ContentNode }
             interact({ type: 'like', value: !liked });
           }}
         />
+      )}
+      {canRepost && (
+        <>
+          <ActionPill
+            icon="repeat"
+            label={formatCount(node.metrics.reposts)}
+            color={reposted ? p.leaf : p.textTertiary}
+            accessibilityLabel={`${node.metrics.reposts} reposts`}
+            accessibilityState={{ selected: reposted }}
+            onPress={() => setRepostMenu(true)}
+          />
+          <MenuSheet
+            visible={repostMenu}
+            onClose={() => setRepostMenu(false)}
+            items={[
+              {
+                label: reposted ? 'Undo repost' : 'Repost',
+                icon: 'repeat',
+                onPress: () => {
+                  if (!reposted) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  interact({ type: 'repost', value: !reposted });
+                },
+              },
+              { label: 'Quote', icon: 'edit', onPress: () => router.push(to(`/compose?quote=${encodeURIComponent(node.id)}`)) },
+            ]}
+          />
+        </>
       )}
       {canBookmark && (
         <View style={styles.end}>

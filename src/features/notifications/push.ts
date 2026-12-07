@@ -83,6 +83,8 @@ export function useNotificationTaps() {
   const client = useQueryClient();
   const handled = useRef<string | null>(null);
   useEffect(() => {
+    // Push taps only exist in the native app; the web build has no notification responses.
+    if (Platform.OS === 'web') return;
     const open = (response: Notifications.NotificationResponse | null) => {
       if (!response || handled.current === response.notification.request.identifier) return;
       handled.current = response.notification.request.identifier;

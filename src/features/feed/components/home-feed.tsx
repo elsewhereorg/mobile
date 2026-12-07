@@ -69,7 +69,7 @@ export function HomeFeed() {
       <View style={[styles.screen, { backgroundColor: p.background }]}>
         <FlashList
           data={feed.nodes}
-          keyExtractor={(n) => n.id}
+          keyExtractor={(n) => n.feedKey ?? n.id}
           getItemType={getFeedItemType}
           renderItem={({ item }) => <FeedItem node={item} />}
           ListHeaderComponent={header}

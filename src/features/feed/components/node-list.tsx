@@ -31,7 +31,7 @@ export function NodeList({ list, header, emptyTitle, emptyBody, topInset = 0 }: 
   return (
     <FlashList
       data={list.nodes}
-      keyExtractor={(n) => n.id}
+      keyExtractor={(n) => n.feedKey ?? n.id}
       getItemType={getFeedItemType}
       renderItem={({ item }) => <FeedItem node={item} />}
       style={{ backgroundColor: p.background }}

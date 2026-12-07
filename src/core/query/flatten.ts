@@ -9,8 +9,10 @@ export function flattenUnique(data: InfiniteData<NodePage> | undefined): Content
   const out: ContentNode[] = [];
   for (const page of data.pages) {
     for (const node of page.nodes) {
-      if (seen.has(node.id)) continue;
-      seen.add(node.id);
+      // A plain repost shares its original's id; its feedKey keeps both cards.
+      const key = node.feedKey ?? node.id;
+      if (seen.has(key)) continue;
+      seen.add(key);
       out.push(node);
     }
   }

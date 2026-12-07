@@ -14,7 +14,7 @@ export function nodeHref(node: ContentNode): Href | null {
     case 'reel':
       return to(`/comments/${id}`);
     case 'article':
-      return to(`/article/${encodeURIComponent(node.article.slug)}`);
+      return to(`/article/${encodeURIComponent(node.article.slug)}?author=${encodeURIComponent(node.author.id)}`);
     case 'question':
       return to(`/question/${id}`);
     case 'answer':
