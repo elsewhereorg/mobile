@@ -5,7 +5,7 @@ import { useState } from 'react';
 
 import { useRepository } from '@/core/api/repository-context';
 import { appKeys, useViewer } from '@/core/query/app-queries';
-import { Button, ErrorNote, Field, Page } from '@/ui/kit';
+import { Button, ErrorNote, Field, Page, SheetAction } from '@/ui/kit';
 
 export function EditProfileScreen() {
   const repository = useRepository();
@@ -29,6 +29,7 @@ export function EditProfileScreen() {
       <Field label="Name" value={displayName} onChangeText={setDisplayName} maxLength={80} />
       <Field label="Bio" value={bio} onChangeText={setBio} placeholder="Say something about yourself" multiline />
       <Field label="Website" value={website} onChangeText={setWebsite} placeholder="https://" autoCapitalize="none" keyboardType="url" />
+      <SheetAction variant="primary" label="Save" loading={save.isPending} disabled={!displayName.trim()} onPress={() => save.mutate()} />
       <ErrorNote error={save.error} />
     </Page>
   );

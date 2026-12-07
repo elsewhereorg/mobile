@@ -142,6 +142,16 @@ export function Button({
   );
 }
 
+/**
+ * A form sheet's main action, repeated in the page on Android. Android form sheets have no
+ * header bar (react-native-screens builds none for them), so a `headerRight` button never shows.
+ * iOS keeps the header button and renders nothing here.
+ */
+export function SheetAction(props: Parameters<typeof Button>[0]) {
+  if (Platform.OS !== 'android') return null;
+  return <Button {...props} />;
+}
+
 export function IconButton({
   icon,
   label,

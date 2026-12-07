@@ -2,7 +2,7 @@ import { Stack } from 'expo-router';
 import { useState } from 'react';
 
 import { useRepository } from '@/core/api/repository-context';
-import { Button, ErrorNote, Field, Page } from '@/ui/kit';
+import { Button, ErrorNote, Field, Page, SheetAction } from '@/ui/kit';
 import { KindSwitch } from './kind-switch';
 import { usePublish } from './use-publish';
 
@@ -29,6 +29,7 @@ export function AskScreen() {
       <Field label="Question" value={title} onChangeText={setTitle} placeholder="What do you want to know?" maxLength={180} autoFocus />
       <Field label="Details" value={body} onChangeText={setBody} placeholder="Give people the context." multiline />
       <Field label="Topics" value={topics} onChangeText={setTopics} placeholder="physics, cycling" autoCapitalize="none" hint="Separate with commas, up to five." />
+      <SheetAction variant="primary" label="Ask" disabled={!ready} loading={publish.isPending} onPress={() => publish.mutate(undefined)} />
       <ErrorNote error={publish.error} />
     </Page>
   );

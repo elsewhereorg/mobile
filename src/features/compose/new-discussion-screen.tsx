@@ -5,7 +5,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useRepository } from '@/core/api/repository-context';
 import { appKeys } from '@/core/query/app-queries';
-import { Button, Chip, ErrorNote, Field, Page } from '@/ui/kit';
+import { Button, Chip, ErrorNote, Field, Page, SheetAction } from '@/ui/kit';
 import { fonts, usePalette } from '@/ui/theme';
 import { KindSwitch } from './kind-switch';
 import { usePublish } from './use-publish';
@@ -44,6 +44,7 @@ export function NewDiscussionScreen() {
       </View>
       <Field label="Title" value={title} onChangeText={setTitle} placeholder="What do you want to discuss?" maxLength={180} autoFocus />
       <Field label="Body" value={body} onChangeText={setBody} placeholder="Share the details." multiline />
+      <SheetAction variant="primary" label="Post" disabled={!ready} loading={publish.isPending} onPress={() => publish.mutate(undefined)} />
       <ErrorNote error={publish.error ?? worlds.error} />
     </Page>
   );

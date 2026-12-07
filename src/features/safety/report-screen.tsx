@@ -5,7 +5,7 @@ import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import { useRepository } from '@/core/api/repository-context';
 import type { ReportReason, ReportTarget } from '@/core/content/social';
-import { Button, Chip, ErrorNote, Field, Page } from '@/ui/kit';
+import { Button, Chip, ErrorNote, Field, Page, SheetAction } from '@/ui/kit';
 import { fonts, usePalette } from '@/ui/theme';
 
 const REASONS: { value: ReportReason; label: string }[] = [
@@ -59,6 +59,7 @@ export function ReportScreen() {
         maxLength={2000}
         placeholder="Links, context, what you saw"
       />
+      <SheetAction variant="danger" label="Send" disabled={!ready} loading={send.isPending} onPress={() => send.mutate()} />
       <ErrorNote error={send.error} />
     </Page>
   );

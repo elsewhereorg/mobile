@@ -9,7 +9,7 @@ import { useViewer } from '@/core/query/app-queries';
 import { findCachedNode } from '@/core/query/node-cache';
 import { QuotedPost } from '../feed/components/cards';
 import { Avatar } from '@/ui/avatar';
-import { Button, Chip, ErrorNote, Page } from '@/ui/kit';
+import { Button, Chip, ErrorNote, Page, SheetAction } from '@/ui/kit';
 import { fonts, usePalette } from '@/ui/theme';
 import { KindSwitch } from './kind-switch';
 import { usePublish } from './use-publish';
@@ -84,6 +84,7 @@ export function ComposePostScreen() {
         )}
         <Text style={[styles.count, { color: remaining < 0 ? p.danger : p.textTertiary }]}>{remaining < 200 ? remaining : ''}</Text>
       </View>
+      <SheetAction variant="primary" label={replyTo ? 'Reply' : 'Post'} disabled={!ready} loading={publish.isPending} onPress={() => publish.mutate(undefined)} />
       <ErrorNote error={publish.error} />
     </Page>
   );
