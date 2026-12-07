@@ -17,13 +17,14 @@ import type {
   AppRepository,
   ArticleDraft,
   ListParams,
+  NewAccount,
   NewMoment,
   NewPost,
   NewWorld,
   ProfilePatch,
   SearchResults,
 } from './app-repository';
-import { ApiError, type ApiClient } from './client';
+import { ApiError, pathId, type ApiClient } from './client';
 import type {
   AccessTokenDTO,
   AnswerDTO,
@@ -124,6 +125,21 @@ export class HttpAppRepository extends HttpContentRepository implements AppRepos
     return viewer;
   }
 
+  async register(input: NewAccount): Promise<{ emailVerificationRequired: boolean }> {
+    const res = await this.api.post<{ email_verification_required?: boolean }>(
+      'auth/register/',
+      {
+        email: input.email,
+        username: input.handle,
+        handle: input.handle,
+        display_name: input.displayName,
+        password: input.password,
+      },
+      await this.csrfHeaders(),
+    );
+    return { emailVerificationRequired: res?.email_verification_required === true };
+  }
+
   async signOut(): Promise<void> {
     try {
       await this.api.post('auth/logout/', {}, await this.csrfHeaders());
@@ -167,7 +183,7 @@ export class HttpAppRepository extends HttpContentRepository implements AppRepos
       await this.api.post<FollowDTO>('follows/', { following: Number(profile.id) });
     } else {
       const existing = (await this.allPages<FollowDTO>('follows/')).find((f) => String(f.following) === profile.id);
-      if (existing) await this.api.delete(`follows/${existing.id}/`);
+      if (existing) await this.api.delete(`follows/${pathId(existing.id)}/`);
     }
     return this.getProfile(profile.handle);
   }
@@ -220,17 +236,17 @@ export class HttpAppRepository extends HttpContentRepository implements AppRepos
     const id = node.remoteId;
     switch (node.kind) {
       case 'post':
-        return this.api.delete(`posts/${id}/`);
+        return this.api.delete(`posts/${pathId(id)}/`);
       case 'reel':
-        return this.api.delete(`moments/${id}/`);
+        return this.api.delete(`moments/${pathId(id)}/`);
       case 'article':
         return this.api.delete(`blogs/${encodeURIComponent(node.article.slug)}/`);
       case 'discussion':
-        return this.api.delete(`discussions/${id}/`);
+        return this.api.delete(`discussions/${pathId(id)}/`);
       case 'question':
-        return this.api.delete(`questions/${id}/`);
+        return this.api.delete(`questions/${pathId(id)}/`);
       case 'answer':
-        return this.api.delete(`answers/${id}/`);
+        return this.api.delete(`answers/${pathId(id)}/`);
       case 'reply':
         throw new Error('Discussion replies cannot be deleted from the app yet.');
     }
@@ -258,12 +274,12 @@ export class HttpAppRepository extends HttpContentRepository implements AppRepos
   }
 
   async getComments(reelId: NodeId): Promise<Comment[]> {
-    const page = await this.api.get<Results<MomentCommentDTO>>(`moments/${parseNodeId(reelId).remoteId}/comments/`);
+    const page = await this.api.get<Results<MomentCommentDTO>>(`moments/${pathId(parseNodeId(reelId).remoteId)}/comments/`);
     return items(page).map((c) => toComment(c, this.resolve));
   }
 
   async addComment(reelId: NodeId, body: string): Promise<Comment> {
-    const dto = await this.api.post<MomentCommentDTO>(`moments/${parseNodeId(reelId).remoteId}/comments/`, { body });
+    const dto = await this.api.post<MomentCommentDTO>(`moments/${pathId(parseNodeId(reelId).remoteId)}/comments/`, { body });
     return toComment(dto, this.resolve);
   }
 
@@ -339,7 +355,7 @@ export class HttpAppRepository extends HttpContentRepository implements AppRepos
   }
 
   async replyToDiscussion(discussionId: NodeId, body: string, parentId: NodeId | null): Promise<ReplyNode> {
-    const created = await this.api.post<{ id: number }>(`discussions/${parseNodeId(discussionId).remoteId}/reply/`, {
+    const created = await this.api.post<{ id: number }>(`discussions/${pathId(parseNodeId(discussionId).remoteId)}/reply/`, {
       body,
       parent: parentId ? Number(parseNodeId(parentId).remoteId) : null,
     });
@@ -363,13 +379,13 @@ export class HttpAppRepository extends HttpContentRepository implements AppRepos
   }
 
   async answerQuestion(questionId: NodeId, body: string): Promise<AnswerNode> {
-    const dto = await this.api.post<AnswerDTO>(`questions/${parseNodeId(questionId).remoteId}/answer/`, { body });
+    const dto = await this.api.post<AnswerDTO>(`questions/${pathId(parseNodeId(questionId).remoteId)}/answer/`, { body });
     return answerToNode(dto, this.resolve);
   }
 
   async acceptAnswer(answer: AnswerNode): Promise<void> {
     if (!answer.parentId) throw new Error('This answer has no question.');
-    await this.api.post(`questions/${parseNodeId(answer.parentId).remoteId}/accept-answer/`, {
+    await this.api.post(`questions/${pathId(parseNodeId(answer.parentId).remoteId)}/accept-answer/`, {
       answer: Number(answer.remoteId),
     });
   }
@@ -390,7 +406,7 @@ export class HttpAppRepository extends HttpContentRepository implements AppRepos
 
   async sendMessage(conversationId: string, body: string, replyToId: string | null): Promise<ChatMessage> {
     const dto = await this.api.post<MessageDTO>('messages/', {
-      conversation: Number(conversationId),
+      conversation: Number(pathId(conversationId)),
       body,
       reply_to: replyToId ? Number(replyToId) : null,
     });
@@ -403,7 +419,7 @@ export class HttpAppRepository extends HttpContentRepository implements AppRepos
   }
 
   async markRead(conversationId: string): Promise<void> {
-    await this.api.post(`conversations/${conversationId}/mark-read/`);
+    await this.api.post(`conversations/${pathId(conversationId)}/mark-read/`);
   }
 
   /** Conversation socket with a fresh 60 s ticket per attempt and capped exponential reconnects. */
@@ -415,7 +431,7 @@ export class HttpAppRepository extends HttpContentRepository implements AppRepos
 
     const open = async () => {
       try {
-        const ticket = await this.api.post<WebSocketTicketDTO>(`conversations/${conversationId}/websocket-ticket/`);
+        const ticket = await this.api.post<WebSocketTicketDTO>(`conversations/${pathId(conversationId)}/websocket-ticket/`);
         if (closed) return;
         const wsBase = this.api.baseUrl.replace(/^http/, 'ws');
         socket = new WebSocket(`${wsBase}${ticket.path}?ticket=${encodeURIComponent(ticket.ticket)}`);

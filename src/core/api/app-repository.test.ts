@@ -139,3 +139,35 @@ test('conversation titles fall back to the other participants', () => {
   expect(conversationTitle(c, '1')).toBe('Bo');
   expect(conversationTitle({ ...c, title: 'Crew' }, '1')).toBe('Crew');
 });
+
+describe('deep-link path safety', () => {
+  const routes = { 'POST auth/logout/': {} };
+  const calls: string[] = [];
+  const repo = new HttpAppRepository(
+    new ApiClient({
+      baseUrl: 'https://api.test',
+      fetchImpl: async (url, init) => {
+        calls.push(`${init?.method ?? 'GET'} ${url}`);
+        return new Response(JSON.stringify(routes), { status: 200 });
+      },
+    }),
+    new TokenStore(),
+  );
+
+  test.each(['../../auth/logout', '1/../../auth/logout', '1?x=1', '%2e%2e', 'abc'])('rejects conversation id %p', async (bad) => {
+    await expect(repo.markRead(bad)).rejects.toThrow('That link is not valid.');
+    await expect(repo.getNode(`post:${bad}` as NodeId)).rejects.toThrow('That link is not valid.');
+    expect(calls).toEqual([]);
+  });
+
+  test('rejects dot-segment slugs and foreign absolute URLs', async () => {
+    await expect(repo.getArticle('..')).rejects.toThrow('That link is not valid.');
+    await expect(repo.listArticles({ cursor: 'https://evil.test/api/v1/blogs/' })).rejects.toThrow('Unexpected link.');
+    expect(calls).toEqual([]);
+  });
+
+  test('numeric ids still work', async () => {
+    await repo.markRead('42');
+    expect(calls).toEqual(['POST https://api.test/api/v1/conversations/42/mark-read/']);
+  });
+});

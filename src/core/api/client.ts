@@ -68,6 +68,24 @@ export interface UploadFile {
   type: string;
 }
 
+/**
+ * A backend primary key for use in a URL path. IDs can arrive from deep links
+ * (`elsewheremobile://chat/<id>`), so anything but digits is rejected rather than
+ * interpolated, which would let a crafted link aim requests at other endpoints.
+ */
+export function pathId(value: string | number): string {
+  const s = String(value);
+  if (!/^\d+$/.test(s)) throw new ApiError(400, 'invalid-id', { detail: 'That link is not valid.' });
+  return s;
+}
+
+/** Relative API paths must not contain dot segments, queries, fragments or backslashes. */
+function assertSafePath(path: string): void {
+  if (/[?#\\]/.test(path) || path.split('/').some((seg) => seg === '.' || seg === '..' || /%2e|%2f/i.test(seg))) {
+    throw new ApiError(400, 'invalid-path', { detail: 'That link is not valid.' });
+  }
+}
+
 const isFormData = (value: unknown): value is FormData =>
   typeof FormData !== 'undefined' && value instanceof FormData;
 
@@ -88,7 +106,14 @@ export class ApiClient {
 
   /** `path` is relative to /api/v1, e.g. `posts/feed/`. Absolute URLs (DRF `next` links) pass through. */
   url(path: string, query?: RequestOptions['query']): string {
-    const base = /^https?:\/\//.test(path) ? path : `${this.baseUrl}/api/v1/${path.replace(/^\/+/, '')}`;
+    const absolute = /^https?:\/\//.test(path);
+    if (absolute) {
+      // Only follow absolute URLs (DRF `next` links) on our own backend.
+      if (!path.startsWith(`${this.baseUrl}/`)) throw new ApiError(400, 'invalid-path', { detail: 'Unexpected link.' });
+    } else {
+      assertSafePath(path);
+    }
+    const base = absolute ? path : `${this.baseUrl}/api/v1/${path.replace(/^\/+/, '')}`;
     if (!query) return base;
     const params = Object.entries(query)
       .filter((entry): entry is [string, string | number | boolean] => entry[1] !== undefined && entry[1] !== '')

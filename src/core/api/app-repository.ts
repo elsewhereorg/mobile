@@ -71,6 +71,14 @@ export interface SearchResults {
   questions: QuestionNode[];
 }
 
+export interface NewAccount {
+  email: string;
+  /** Unique @handle: letters, numbers, hyphens and underscores. */
+  handle: string;
+  displayName: string;
+  password: string;
+}
+
 export interface ListParams {
   cursor: string | null;
   query?: string;
@@ -88,6 +96,8 @@ export interface AppRepository extends ContentRepository {
   // Session and people
   getViewer(): Promise<Profile | null>;
   signIn(email: string, password: string): Promise<Profile>;
+  /** Create an account. The caller signs in afterwards unless email verification is required. */
+  register(input: NewAccount): Promise<{ emailVerificationRequired: boolean }>;
   signOut(): Promise<void>;
   updateProfile(patch: ProfilePatch): Promise<Profile>;
   getProfile(handle: string): Promise<Profile>;

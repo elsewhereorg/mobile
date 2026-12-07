@@ -11,7 +11,7 @@ import {
   questionToNodes,
   type UrlResolver,
 } from './adapters';
-import type { ApiClient } from './client';
+import { pathId, type ApiClient } from './client';
 import type {
   AnswerDTO,
   BlogArticleDTO,
@@ -83,13 +83,13 @@ export class HttpContentRepository implements ContentRepository {
     const { kind, remoteId } = parseNodeId(id);
     switch (kind) {
       case 'post':
-        return postToNode(await this.api.get<PostDTO>(`posts/${remoteId}/`, undefined, signal), this.resolve);
+        return postToNode(await this.api.get<PostDTO>(`posts/${pathId(remoteId)}/`, undefined, signal), this.resolve);
       case 'reel':
-        return momentToNode(await this.api.get<MomentDTO>(`moments/${remoteId}/`, undefined, signal), this.resolve);
+        return momentToNode(await this.api.get<MomentDTO>(`moments/${pathId(remoteId)}/`, undefined, signal), this.resolve);
       case 'article':
-        return articleToNode(await this.api.get<BlogArticleDTO>(`blogs/${remoteId}/`, undefined, signal), this.resolve);
+        return articleToNode(await this.api.get<BlogArticleDTO>(`blogs/${pathId(remoteId)}/`, undefined, signal), this.resolve);
       case 'answer':
-        return answerToNode(await this.api.get<AnswerDTO>(`answers/${remoteId}/`, undefined, signal), this.resolve);
+        return answerToNode(await this.api.get<AnswerDTO>(`answers/${pathId(remoteId)}/`, undefined, signal), this.resolve);
       case 'question':
       case 'discussion':
         return (await this.getThread(id, signal)).root;
@@ -102,12 +102,12 @@ export class HttpContentRepository implements ContentRepository {
   async getThread(rootId: NodeId, signal?: AbortSignal): Promise<NodeThread> {
     const { kind, remoteId } = parseNodeId(rootId);
     if (kind === 'question') {
-      const dto = await this.api.get<QuestionDTO>(`questions/${remoteId}/`, undefined, signal);
+      const dto = await this.api.get<QuestionDTO>(`questions/${pathId(remoteId)}/`, undefined, signal);
       const { question, answers } = questionToNodes(dto, this.resolve);
       return { root: question, children: answers };
     }
     if (kind === 'discussion') {
-      const dto = await this.api.get<DiscussionDTO>(`discussions/${remoteId}/`, undefined, signal);
+      const dto = await this.api.get<DiscussionDTO>(`discussions/${pathId(remoteId)}/`, undefined, signal);
       const { discussion, replies } = discussionToNodes(dto, this.resolve);
       return { root: discussion, children: replies };
     }
@@ -122,20 +122,20 @@ export class HttpContentRepository implements ContentRepository {
       case 'like': {
         if (before.kind === 'reel') {
           const res = action.value
-            ? await this.api.post<PostLikeResponseDTO>(`moments/${id}/like/`)
-            : await this.api.delete<PostLikeResponseDTO>(`moments/${id}/like/`);
+            ? await this.api.post<PostLikeResponseDTO>(`moments/${pathId(id)}/like/`)
+            : await this.api.delete<PostLikeResponseDTO>(`moments/${pathId(id)}/like/`);
           return likePatch(res);
         }
         // Posts: the endpoint toggles. If our view of `liked` was stale, the
         // first toggle lands on the wrong side — toggle once more to converge.
         if (before.viewerState.liked === action.value) return {};
-        let res = await this.api.post<PostLikeResponseDTO>(`posts/${id}/like/`);
-        if (res.liked !== action.value) res = await this.api.post<PostLikeResponseDTO>(`posts/${id}/like/`);
+        let res = await this.api.post<PostLikeResponseDTO>(`posts/${pathId(id)}/like/`);
+        if (res.liked !== action.value) res = await this.api.post<PostLikeResponseDTO>(`posts/${pathId(id)}/like/`);
         return likePatch(res);
       }
       case 'bookmark': {
-        if (action.value) await this.api.post(`posts/${id}/bookmark/`);
-        else await this.api.delete(`posts/${id}/unbookmark/`);
+        if (action.value) await this.api.post(`posts/${pathId(id)}/bookmark/`);
+        else await this.api.delete(`posts/${pathId(id)}/unbookmark/`);
         // The API returns no bookmark count; keep the optimistic metrics.
         return { viewerState: { bookmarked: action.value } };
       }
@@ -150,11 +150,11 @@ export class HttpContentRepository implements ContentRepository {
     if (current === target) return {};
     const send = (value: -1 | 1) => {
       if (before.kind === 'discussion') {
-        return this.api.post<VoteResponseDTO>(`discussions/${before.remoteId}/vote/`, { value });
+        return this.api.post<VoteResponseDTO>(`discussions/${pathId(before.remoteId)}/vote/`, { value });
       }
       if (!before.parentId) throw new Error(`Answer ${before.id} has no parent question`);
       const questionId = parseNodeId(before.parentId).remoteId;
-      return this.api.post<VoteResponseDTO>(`questions/${questionId}/vote-answer/`, {
+      return this.api.post<VoteResponseDTO>(`questions/${pathId(questionId)}/vote-answer/`, {
         answer: Number(before.remoteId),
         value,
       });

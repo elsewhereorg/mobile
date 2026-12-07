@@ -1,17 +1,19 @@
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
-import { createDefaultRepository, RepositoryProvider } from './api/repository-context';
 import { persistOptions, queryClient } from './query/client';
+import { ServerProvider } from './server-context';
 
-/** App-wide providers: gestures, persisted query cache and the content repository. */
+/**
+ * App-wide providers: gestures, persisted query cache and the chosen server.
+ * The content repository is provided per server by the root layout once one is chosen.
+ */
 export function AppProviders({ children }: { children: ReactNode }) {
-  const [repository] = useState(createDefaultRepository);
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
-        <RepositoryProvider repository={repository}>{children}</RepositoryProvider>
+        <ServerProvider>{children}</ServerProvider>
       </PersistQueryClientProvider>
     </GestureHandlerRootView>
   );

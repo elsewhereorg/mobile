@@ -4,9 +4,12 @@ import { useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 
 import { useRepository } from '@/core/api/repository-context';
+import { config } from '@/core/config';
 import { AppProviders } from '@/core/providers';
 import { useViewer } from '@/core/query/app-queries';
+import { ServerRepositoryProvider, useServer } from '@/core/server-context';
 import { SignInScreen } from '@/features/auth/sign-in-screen';
+import { WelcomeScreen } from '@/features/auth/welcome-screen';
 import { useAppFonts } from '@/ui/fonts';
 import { dark, fonts, light, usePalette } from '@/ui/theme';
 
@@ -37,7 +40,18 @@ const sheet = {
   headerShown: true,
 };
 
+/** Welcome (choose a server) → sign in → the app. Mock mode skips straight to the app. */
 function AppNavigator() {
+  const { server } = useServer();
+  if (!config.useMocks && !server) return <WelcomeScreen />;
+  return (
+    <ServerRepositoryProvider url={server?.url ?? null}>
+      <SessionNavigator />
+    </ServerRepositoryProvider>
+  );
+}
+
+function SessionNavigator() {
   const p = usePalette();
   const repository = useRepository();
   const viewer = useViewer();

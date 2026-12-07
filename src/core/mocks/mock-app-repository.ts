@@ -236,6 +236,10 @@ export class MockAppRepository extends MockContentRepository implements AppRepos
     return this.profileOf(this.viewer);
   }
 
+  async register(): Promise<{ emailVerificationRequired: boolean }> {
+    return { emailVerificationRequired: false };
+  }
+
   async signOut(): Promise<void> {}
 
   async updateProfile(patch: ProfilePatch): Promise<Profile> {

@@ -7,7 +7,7 @@ microblog posts, reels, long-form articles, Q&A and community discussions, and m
 
 ```sh
 bun install
-cp .env.example .env.local   # leave EXPO_PUBLIC_API_URL empty to use mocks
+cp .env.example .env.local   # optional: pre-fill the server URL, or EXPO_PUBLIC_USE_MOCKS=1
 bun run go                   # quickest: open in Expo Go (scan the QR code)
 bunx expo run:ios            # or run:android — full dev build
 ```
@@ -35,7 +35,7 @@ src/
     explore/      search people, Worlds and writing; browse when not searching
     messages/     conversations, live chat with swipe-to-reply and typing indicator
     profile/      profiles, follow, message, edit profile, sign out
-    auth/         sign-in (only when connected to a real backend)
+    auth/         welcome (choose a server), sign in and create account
   ui/             design system ported from the web app: tokens, fonts, icons, kit
   core/
     content/      ContentNode union, social models (Profile, World, ChatMessage…), Markdown → AST
@@ -81,14 +81,27 @@ The web app has nine sections; phones get five tabs (the Android limit), and the
 
 Composers and pickers open as native sheets; the article editor and moment upload as full-screen modals.
 
+## Servers and sign-in
+
+On first launch the app shows **Welcome to Elsewhere!** and asks for a server URL. `http://` and
+`https://` both work (a bare `host:port` gets `http://`), and the app checks `/api/v1/health/` before
+continuing. The choice is stored on the device; **Change server** on the sign-in screen goes back.
+
+The sign-in screen also creates accounts (`auth/register/`). If the server requires email
+verification, the app asks you to open the emailed link and then sign in. Sign-in uses the web
+app's CSRF + refresh-cookie flow; the cookie is kept by the platform's cookie store.
+
+Plain HTTP is allowed on both platforms (`NSAllowsArbitraryLoads` on iOS, `usesCleartextTraffic` on
+Android via `expo-build-properties`); rebuild dev clients after changing these.
+
+On **web**, the server must list the page's origin (e.g. `http://localhost:8081`) in its
+`FRONTEND_ORIGINS`, which drives both CORS and Django's trusted CSRF origins.
+
 ## Mock mode
 
-Without `EXPO_PUBLIC_API_URL` the app runs on `MockAppRepository`, an in-memory backend: posting,
-uploading, publishing, joining Worlds, answering and messaging all work, and people reply to your
-messages after a couple of seconds over a simulated socket. State resets on each launch.
-
-With a backend URL, the app asks you to sign in with your Elsewhere account (same CSRF + refresh-cookie
-flow as the web app; the cookie is kept by the platform's cookie store).
+`EXPO_PUBLIC_USE_MOCKS=1` skips the welcome screen and runs on `MockAppRepository`, an in-memory
+backend: posting, uploading, publishing, joining Worlds, answering and messaging all work, and people
+reply to your messages after a couple of seconds over a simulated socket. State resets on each launch.
 
 ## Backend gaps the mobile client works around
 
