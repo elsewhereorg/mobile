@@ -1,5 +1,5 @@
 import { parseNodeId } from '../content/ids';
-import type { AppNotification, ChatConnection, ChatEvent, ChatMessage, Comment, Conversation, Page, Profile, World } from '../content/social';
+import type { AppNotification, ChatConnection, ChatEvent, ChatMessage, Comment, Conversation, Page, Profile, ProfilePage, World } from '../content/social';
 import type {
   AnswerNode,
   ArticleNode,
@@ -43,11 +43,12 @@ import type {
   PublicProfileDTO,
   PushDeviceDTO,
   QuestionDTO,
+  StudioSiteDTO,
   WebSocketTicketDTO,
   WorldDTO,
 } from './dto';
 import { HttpContentRepository } from './http-repository';
-import { toComment, toConversation, toMessage, toNotification, toProfile, toWorld } from './social-adapters';
+import { toComment, toConversation, toMessage, toNotification, toProfile, toProfilePage, toWorld } from './social-adapters';
 
 /** Holds the short-lived access token. The refresh token lives in the native cookie jar. */
 export class TokenStore {
@@ -208,6 +209,10 @@ export class HttpAppRepository extends HttpContentRepository implements AppRepos
 
   async getProfile(handle: string): Promise<Profile> {
     return toProfile(await this.api.get<PublicProfileDTO>(`profiles/${encodeURIComponent(handle)}/`), this.resolve);
+  }
+
+  async getProfilePage(handle: string): Promise<ProfilePage> {
+    return toProfilePage(await this.api.get<StudioSiteDTO>(`profiles/${encodeURIComponent(handle)}/page/`), this.resolve);
   }
 
   async setFollowing(profile: Profile, follow: boolean): Promise<Profile> {

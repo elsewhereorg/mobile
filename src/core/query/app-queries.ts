@@ -11,6 +11,7 @@ import { contentKeys } from './keys';
 export const appKeys = {
   viewer: ['app', 'viewer'] as const,
   profile: (handle: string) => ['app', 'profile', handle] as const,
+  profilePage: (handle: string) => ['app', 'profile', handle, 'page'] as const,
   worlds: (query: string) => ['app', 'worlds', query] as const,
   worldsAll: ['app', 'worlds'] as const,
   world: (slug: string) => ['app', 'world', slug] as const,

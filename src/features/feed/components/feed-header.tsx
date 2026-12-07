@@ -1,4 +1,3 @@
-import * as Haptics from 'expo-haptics';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Timeline } from '@/core/api/repository';
@@ -6,7 +5,7 @@ import { router } from 'expo-router';
 
 import { useViewer } from '@/core/query/app-queries';
 import { Avatar } from '@/ui/avatar';
-import { IconButton } from '@/ui/kit';
+import { IconButton, Tabs } from '@/ui/kit';
 import { fonts, usePalette } from '@/ui/theme';
 import { profileHref, to } from '../../navigation/links';
 import { useUnreadNotificationCount } from '../../notifications/use-notifications';
@@ -48,36 +47,7 @@ export function FeedHeader({ timeline, onChange }: { timeline: Timeline; onChang
           ) : null}
         </View>
       </View>
-      <View style={[styles.tabs, { borderBottomColor: p.border }]} accessibilityRole="tablist">
-        {TABS.map((tab) => {
-          const selected = tab.value === timeline;
-          return (
-            <Pressable
-              key={tab.value}
-              accessibilityRole="tab"
-              accessibilityState={{ selected }}
-              onPress={() => {
-                if (selected) return;
-                void Haptics.selectionAsync();
-                onChange(tab.value);
-              }}
-              style={styles.tab}
-            >
-              <Text
-                style={[
-                  styles.tabLabel,
-                  selected
-                    ? { color: p.text, fontFamily: fonts.uiBold }
-                    : { color: p.textTertiary, fontFamily: fonts.uiSemiBold },
-                ]}
-              >
-                {tab.label}
-              </Text>
-              {selected && <View style={[styles.indicator, { backgroundColor: p.text }]} />}
-            </Pressable>
-          );
-        })}
-      </View>
+      <Tabs options={TABS} value={timeline} onChange={onChange} />
     </View>
   );
 }
@@ -86,10 +56,6 @@ const styles = StyleSheet.create({
   heading: { paddingTop: 20, paddingBottom: 8, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingBottom: 2 },
   title: { fontFamily: fonts.brand, fontSize: 32, lineHeight: 36, letterSpacing: -1.44 },
-  tabs: { flexDirection: 'row', gap: 24, borderBottomWidth: 1 },
-  tab: { minHeight: 42, justifyContent: 'center' },
-  tabLabel: { fontSize: 14, lineHeight: 21 },
-  indicator: { position: 'absolute', left: 0, right: 0, bottom: -1, height: 2 },
   badge: { position: 'absolute', top: -2, right: -4, minWidth: 18, height: 18, borderRadius: 9, borderWidth: 2, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontFamily: fonts.uiBold, fontSize: 10, lineHeight: 12 },
 });

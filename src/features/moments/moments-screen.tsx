@@ -1,5 +1,6 @@
 import { FlashList, type ViewToken } from '@shopify/flash-list';
 import { Image } from 'expo-image';
+import { imageFade } from '@/ui/motion';
 import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect } from 'expo-router';
 import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
@@ -90,7 +91,7 @@ function MediaPage({
   if (asset.type === 'video') {
     return (
       <View style={{ width, height, backgroundColor: p.surfaceRaised }} accessibilityLabel={label}>
-        {asset.posterUrl ? <Image source={asset.posterUrl} recyclingKey={asset.posterUrl} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+        {asset.posterUrl ? <Image transition={imageFade} source={asset.posterUrl} recyclingKey={asset.posterUrl} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
         {playing ? <MomentVideo url={asset.url} playing muted={muted} /> : null}
         <View style={styles.muteBadge} pointerEvents="none">
           <Icon name={muted ? 'volume-x' : 'volume'} size={14} color="#ffffff" strokeWidth={2.2} />
@@ -105,7 +106,7 @@ function MediaPage({
       placeholder={asset.blurhash ? { blurhash: asset.blurhash } : undefined}
       style={{ width, height, backgroundColor: p.surfaceRaised }}
       contentFit="cover"
-      transition={150}
+      transition={imageFade}
       accessibilityLabel={label}
     />
   );

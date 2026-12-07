@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { imageFade } from '@/ui/motion';
 import * as Linking from 'expo-linking';
 import { Fragment } from 'react';
 import { Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -85,7 +86,7 @@ function Block({ block }: { block: ArticleBlock }) {
     case 'image':
       return (
         <View style={{ gap: 6 }}>
-          <Image source={{ uri: block.url }} style={{ width: width - layout.pageGutter * 2, aspectRatio: 1.5, borderRadius: layout.mediaRadius }} contentFit="cover" accessibilityLabel={block.altText ?? undefined} />
+          <Image transition={imageFade} source={{ uri: block.url }} style={{ width: width - layout.pageGutter * 2, aspectRatio: 1.5, borderRadius: layout.mediaRadius }} contentFit="cover" accessibilityLabel={block.altText ?? undefined} />
           {block.caption ? <Text style={[styles.caption, { color: p.textTertiary }]}>{block.caption}</Text> : null}
         </View>
       );

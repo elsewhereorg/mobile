@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { imageFade } from '@/ui/motion';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useState } from 'react';
 import Svg, { Path } from 'react-native-svg';
@@ -51,7 +52,7 @@ export function ImageGallery({ images }: { images: ImageAsset[] }) {
       placeholder={asset.blurhash ? { blurhash: asset.blurhash } : undefined}
       style={{ width, height, backgroundColor: p.surfaceRaised }}
       contentFit="cover"
-      transition={150}
+      transition={imageFade}
       accessibilityLabel={asset.altText ?? `Image ${i + 1} of ${images.length}`}
     />
   );
@@ -113,7 +114,7 @@ export function InlineVideo({
           recyclingKey={video.posterUrl}
           style={StyleSheet.absoluteFill}
           contentFit="cover"
-          transition={150}
+          transition={imageFade}
         />
       )}
       {active ? (

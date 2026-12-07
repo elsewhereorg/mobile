@@ -22,6 +22,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from './icons';
+import Animated, { interpolateColor, useAnimatedStyle, useDerivedValue, withTiming } from 'react-native-reanimated';
+
+import { durations, ease, fadeIn, PressableScale, useSlidingIndicator } from './motion';
 import { fonts, layout, usePalette } from './theme';
 
 /** Top padding for tab roots that draw their own title (no native header). */
@@ -56,6 +59,7 @@ export function Tabs<T extends string>({
   onChange: (value: T) => void;
 }) {
   const p = usePalette();
+  const indicator = useSlidingIndicator(value);
   return (
     <View style={[styles.tabs, { borderBottomColor: p.border }]} accessibilityRole="tablist">
       {options.map((tab) => {
@@ -70,6 +74,7 @@ export function Tabs<T extends string>({
               void Haptics.selectionAsync();
               onChange(tab.value);
             }}
+            onLayout={indicator.layoutFor(tab.value)}
             style={styles.tab}
           >
             <Text
@@ -80,10 +85,10 @@ export function Tabs<T extends string>({
             >
               {tab.label}
             </Text>
-            {selected && <View style={[styles.indicator, { backgroundColor: p.text }]} />}
           </Pressable>
         );
       })}
+      <Animated.View pointerEvents="none" style={[indicator.base, { backgroundColor: p.text }, indicator.style]} />
     </View>
   );
 }
@@ -119,20 +124,13 @@ export function Button({
   const c = colors[variant];
   const inactive = disabled || loading;
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: !!inactive, busy: !!loading }}
       disabled={inactive}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.button,
-        small && styles.buttonSmall,
-        { backgroundColor: c.bg, borderColor: c.border },
-        pressed && { opacity: 0.75 },
-        inactive && { opacity: 0.45 },
-        style,
-      ]}
+      style={[styles.button, small && styles.buttonSmall, { backgroundColor: c.bg, borderColor: c.border }, inactive && { opacity: 0.45 }, style]}
     >
       {loading ? (
         <ActivityIndicator size="small" color={c.fg} />
@@ -140,7 +138,7 @@ export function Button({
         <Icon name={icon} size={small ? 15 : 17} color={c.fg} />
       ) : null}
       <Text style={[styles.buttonLabel, small && { fontSize: 13 }, { color: c.fg }]}>{label}</Text>
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -161,15 +159,16 @@ export function IconButton({
 }) {
   const p = usePalette();
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
       accessibilityLabel={label}
       hitSlop={8}
       onPress={onPress}
+      scaleTo={0.9}
       style={({ pressed }) => [styles.iconButton, pressed && { backgroundColor: p.surfaceSoft }]}
     >
       <Icon name={icon} size={size} color={color ?? p.text} filled={filled} />
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -295,21 +294,27 @@ export function Section({ title, action, children }: { title: string; action?: R
   );
 }
 
+/** Selecting a chip blends its colours rather than flipping them. */
 export function Chip({ label, selected, onPress }: { label: string; selected?: boolean; onPress?: () => void }) {
   const p = usePalette();
+  const on = useDerivedValue(() => withTiming(selected ? 1 : 0, { duration: durations.color, easing: ease }), [selected]);
+  const box = useAnimatedStyle(() => ({
+    borderColor: interpolateColor(on.value, [0, 1], [p.border, p.accentStrong]),
+    backgroundColor: interpolateColor(on.value, [0, 1], ['transparent', p.accentSoft]),
+  }));
+  const text = useAnimatedStyle(() => ({ color: interpolateColor(on.value, [0, 1], [p.textSecondary, p.text]) }));
   return (
-    <Pressable
+    <PressableScale
       onPress={onPress}
       disabled={!onPress}
+      scaleTo={0.95}
       accessibilityRole={onPress ? 'button' : 'text'}
       accessibilityState={{ selected: !!selected }}
-      style={[
-        styles.chip,
-        { borderColor: selected ? p.accentStrong : p.border, backgroundColor: selected ? p.accentSoft : 'transparent' },
-      ]}
     >
-      <Text style={[styles.chipLabel, { color: selected ? p.text : p.textSecondary }]}>{label}</Text>
-    </Pressable>
+      <Animated.View style={[styles.chip, box]}>
+        <Animated.Text style={[styles.chipLabel, text]}>{label}</Animated.Text>
+      </Animated.View>
+    </PressableScale>
   );
 }
 
@@ -317,7 +322,11 @@ export function ErrorNote({ error }: { error: unknown }) {
   const p = usePalette();
   if (!error) return null;
   const message = error instanceof Error ? error.message : String(error);
-  return <Text style={[styles.error, { color: p.danger }]}>{message}</Text>;
+  return (
+    <Animated.Text entering={fadeIn} style={[styles.error, { color: p.danger }]}>
+      {message}
+    </Animated.Text>
+  );
 }
 
 /** A padded, keyboard-friendly scroll page for forms and detail screens. */
@@ -352,7 +361,6 @@ const styles = StyleSheet.create({
   tabs: { flexDirection: 'row', gap: 24, borderBottomWidth: 1 },
   tab: { minHeight: 42, justifyContent: 'center' },
   tabLabel: { fontSize: 14, lineHeight: 21 },
-  indicator: { position: 'absolute', left: 0, right: 0, bottom: -1, height: 2 },
   button: {
     minHeight: 38,
     paddingHorizontal: 16,

@@ -8,6 +8,7 @@ import type {
   Page,
   PickedMedia,
   Profile,
+  ProfilePage,
   World,
 } from '../content/social';
 import type {
@@ -102,6 +103,8 @@ export interface AppRepository extends ContentRepository {
   signOut(): Promise<void>;
   updateProfile(patch: ProfilePatch): Promise<Profile>;
   getProfile(handle: string): Promise<Profile>;
+  /** The owner's page design (custom canvas or HTML, or the standard page). */
+  getProfilePage(handle: string): Promise<ProfilePage>;
   setFollowing(profile: Profile, follow: boolean): Promise<Profile>;
   getAuthorPosts(profile: Profile, cursor: string | null): Promise<NodePage>;
   searchPeople(query: string): Promise<Profile[]>;
@@ -148,6 +151,7 @@ export interface AppRepository extends ContentRepository {
   startConversation(participantIds: string[]): Promise<Conversation>;
   markRead(conversationId: string): Promise<void>;
   connect(conversationId: string, onEvent: (event: ChatEvent) => void): ChatConnection;
+
   // Notifications
   /** Newest first. */
   listNotifications(cursor: string | null): Promise<Page<AppNotification>>;

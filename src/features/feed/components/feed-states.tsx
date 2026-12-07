@@ -1,16 +1,18 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text } from 'react-native';
+import Animated from 'react-native-reanimated';
 
+import { delayedFadeIn, fadeIn, PressableScale } from '@/ui/motion';
 import { fonts, usePalette } from '@/ui/theme';
 
 /** Web `.home-page .feed-state`: left-aligned brand heading + reading-text line. */
 export function FeedMessage({ title, body, onRetry }: { title: string; body?: string; onRetry?: () => void }) {
   const p = usePalette();
   return (
-    <View style={styles.state}>
+    <Animated.View entering={fadeIn} style={styles.state}>
       <Text style={[styles.title, { color: p.text }]}>{title}</Text>
       {body ? <Text style={[styles.body, { color: p.textSecondary }]}>{body}</Text> : null}
       {onRetry ? (
-        <Pressable
+        <PressableScale
           onPress={onRetry}
           accessibilityRole="button"
           style={({ pressed }) => [
@@ -20,19 +22,19 @@ export function FeedMessage({ title, body, onRetry }: { title: string; body?: st
           ]}
         >
           <Text style={[styles.retryText, { color: p.text }]}>Retry</Text>
-        </Pressable>
+        </PressableScale>
       ) : null}
-    </View>
+    </Animated.View>
   );
 }
 
 export function FeedLoading({ label = 'Loading posts…' }: { label?: string }) {
   const p = usePalette();
   return (
-    <View style={styles.loading} accessibilityRole="progressbar" accessibilityLabel={label}>
+    <Animated.View entering={delayedFadeIn} style={styles.loading} accessibilityRole="progressbar" accessibilityLabel={label}>
       <ActivityIndicator color={p.textTertiary} />
       <Text style={[styles.loadingText, { color: p.textTertiary }]}>{label}</Text>
-    </View>
+    </Animated.View>
   );
 }
 

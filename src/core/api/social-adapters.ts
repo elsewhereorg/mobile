@@ -1,6 +1,7 @@
-import type { AppNotification, ChatMessage, Comment, Conversation, Profile, World } from '../content/social';
+import type { AppNotification, ChatMessage, Comment, Conversation, Profile, ProfilePage, World } from '../content/social';
 import { toAuthor, type UrlResolver } from './adapters';
 import type {
+  StudioSiteDTO,
   ConversationDTO,
   CurrentUserDTO,
   MessageDTO,
@@ -97,5 +98,25 @@ export function toNotification(dto: NotificationDTO, resolve: UrlResolver = iden
     targetId: dto.target_id,
     readAt: dto.read_at,
     createdAt: dto.created_at,
+  };
+}
+
+/** The page design. Media addresses are made absolute so the page renders outside the app's own origin. */
+export function toProfilePage(dto: StudioSiteDTO, resolve: UrlResolver = identity): ProfilePage {
+  const media = (u: string | null | undefined) => (u ? resolve(u) : null);
+  const canvas = (dto.canvas && typeof dto.canvas === 'object' ? dto.canvas : {}) as ProfilePage['canvas'];
+  return {
+    mode: dto.mode === 'canvas' || dto.mode === 'code' ? dto.mode : 'standard',
+    canvas: { ...canvas, background_image: canvas.background_image ? resolve(canvas.background_image) : undefined },
+    custom_html: dto.custom_html ?? '',
+    custom_css: dto.custom_css ?? '',
+    title: dto.title ?? '',
+    subtitle: dto.subtitle ?? '',
+    about: dto.about ?? '',
+    links: dto.links ?? [],
+    owner: { ...dto.owner, avatar: media(dto.owner.avatar), cover: media(dto.owner.cover) },
+    articles: (dto.articles ?? []).map((a) => ({ title: a.title, excerpt: a.excerpt, path: a.path ?? null, cover: media(a.cover), published_at: a.published_at })),
+    posts: dto.posts ?? [],
+    moments: (dto.moments ?? []).map((m) => ({ ...m, media: resolve(m.media) })),
   };
 }

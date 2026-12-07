@@ -2,20 +2,29 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
 import { router, Stack } from 'expo-router';
+import { useMemo, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { useRepository } from '@/core/api/repository-context';
-import type { Profile } from '@/core/content/social';
+import { hasCustomDesign, type Profile } from '@/core/content/social';
 import { appKeys, useNodeList, useViewerId } from '@/core/query/app-queries';
 import { Avatar } from '@/ui/avatar';
-import { Button, ErrorNote } from '@/ui/kit';
+import { useServer } from '@/core/server-context';
+import { Button, Chip, ErrorNote } from '@/ui/kit';
+import { fadeIn, imageFade } from '@/ui/motion';
 import { fonts, usePalette } from '@/ui/theme';
 import { FeedLoading, FeedMessage } from '../feed/components/feed-states';
 import { NodeList } from '../feed/components/node-list';
 import { formatCount } from '../feed/format';
 import { chatHref, to } from '../navigation/links';
+import { CustomProfileView } from './custom-page/custom-profile-view';
+import { renderProfileDocument } from './custom-page/render-page';
 
-/** Web `/@handle`: cover, avatar, bio, counts, follow / message, and their posts. */
+/**
+ * Web `/@handle`. When the owner designed their own page (web Profile designer: canvas or code), that
+ * design is shown first; everyone can switch to the default profile (cover, bio, counts, posts) and back.
+ */
 export function ProfileScreen({ handle }: { handle: string }) {
   const p = usePalette();
   const repository = useRepository();
@@ -23,6 +32,16 @@ export function ProfileScreen({ handle }: { handle: string }) {
   const viewerId = useViewerId();
   const profile = useQuery({ queryKey: appKeys.profile(handle), queryFn: () => repository.getProfile(handle) });
   const u = profile.data;
+  const { server } = useServer();
+  // The design is extra: if it fails to load, the default profile is shown as before.
+  const page = useQuery({ queryKey: appKeys.profilePage(handle), queryFn: () => repository.getProfilePage(handle) });
+  const custom = hasCustomDesign(page.data) ? page.data : null;
+  const [showDefault, setShowDefault] = useState(false);
+  const origin = server?.url ?? '';
+  const document = useMemo(
+    () => (custom && u ? renderProfileDocument(custom, { origin, palette: p, followers: u.followerCount, following: u.followingCount }) : null),
+    [custom, u, origin, p],
+  );
   const list = useNodeList('author', { handle }, (repo, cursor) => (u ? repo.getAuthorPosts(u, cursor) : Promise.resolve({ nodes: [], nextCursor: null })), { enabled: Boolean(u) });
   const follow = useMutation({
     mutationFn: (next: boolean) => repository.setFollowing(u as Profile, next),
@@ -46,32 +65,61 @@ export function ProfileScreen({ handle }: { handle: string }) {
     },
   });
 
-  if (profile.isPending) return <FeedLoading label="Loading profile…" />;
+  // Wait for the design too, so a custom page never replaces the default one a moment after it appears.
+  if (profile.isPending || page.isPending) return <FeedLoading label="Loading profile…" />;
   if (!u) return <View style={{ padding: 17 }}><FeedMessage title="Profile didn't load" body={profile.error?.message} onRetry={() => void profile.refetch()} /></View>;
   const self = u.id === viewerId;
 
+  const actions = (
+    <View style={styles.actions}>
+      {self ? (
+        <>
+          <Button small label="Edit profile" onPress={() => router.push(to('/edit-profile'))} />
+          <Button small icon="layers" label="Studio" onPress={() => router.push(to('/studio'))} />
+        </>
+      ) : (
+        <>
+          <Button small icon="message-circle" label="Message" loading={message.isPending} onPress={() => message.mutate()} />
+          <Button small label={u.isFollowing ? 'Following' : 'Follow'} variant={u.isFollowing ? 'secondary' : 'primary'} onPress={() => follow.mutate(!u.isFollowing)} />
+        </>
+      )}
+    </View>
+  );
+  const pageSwitch = custom ? (
+    <View style={styles.switch} accessibilityRole="tablist">
+      <Chip label="Custom page" selected={!showDefault} onPress={() => setShowDefault(false)} />
+      <Chip label="Default" selected={showDefault} onPress={() => setShowDefault(true)} />
+    </View>
+  ) : null;
+  const title = <Stack.Screen options={{ title: self ? 'You' : u.displayName }} />;
+
+  if (custom && document && !showDefault) {
+    return (
+      <>
+        {title}
+        <Animated.View key="custom" entering={fadeIn} style={{ flex: 1, backgroundColor: p.background }}>
+          <View style={[styles.bar, { borderBottomColor: p.border }]}>
+            {pageSwitch}
+            {actions}
+          </View>
+          <ErrorNote error={follow.error ?? message.error} />
+          <CustomProfileView html={document} origin={origin} background={p.background} />
+        </Animated.View>
+      </>
+    );
+  }
+
   const header = (
     <View style={{ gap: 12, paddingBottom: 8 }}>
+      {pageSwitch ? <View style={{ paddingTop: 8 }}>{pageSwitch}</View> : null}
       <View style={[styles.cover, { backgroundColor: p.surfaceRaised }]}>
-        {u.coverUrl ? <Image source={{ uri: u.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+        {u.coverUrl ? <Image transition={imageFade} source={{ uri: u.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
       </View>
       <View style={styles.avatarRow}>
         <View style={[styles.avatarRing, { backgroundColor: p.background }]}>
           <Avatar author={u} size={76} />
         </View>
-        <View style={styles.actions}>
-          {self ? (
-            <>
-              <Button small label="Edit profile" onPress={() => router.push(to('/edit-profile'))} />
-              <Button small icon="layers" label="Studio" onPress={() => router.push(to('/studio'))} />
-            </>
-          ) : (
-            <>
-              <Button small icon="message-circle" label="Message" loading={message.isPending} onPress={() => message.mutate()} />
-              <Button small label={u.isFollowing ? 'Following' : 'Follow'} variant={u.isFollowing ? 'secondary' : 'primary'} onPress={() => follow.mutate(!u.isFollowing)} />
-            </>
-          )}
-        </View>
+        {actions}
       </View>
       <View style={{ gap: 2 }}>
         <Text style={[styles.name, { color: p.text }]}>{u.displayName}</Text>
@@ -104,8 +152,10 @@ export function ProfileScreen({ handle }: { handle: string }) {
 
   return (
     <>
-      <Stack.Screen options={{ title: self ? 'You' : u.displayName }} />
-      <NodeList list={list} header={header} emptyTitle="Nothing here yet" emptyBody={self ? 'Your posts and moments will show up here.' : undefined} />
+      {title}
+      <Animated.View key="default" entering={fadeIn} style={{ flex: 1 }}>
+        <NodeList list={list} header={header} emptyTitle="Nothing here yet" emptyBody={self ? 'Your posts and moments will show up here.' : undefined} />
+      </Animated.View>
     </>
   );
 }
@@ -115,6 +165,8 @@ const styles = StyleSheet.create({
   avatarRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: -44 },
   avatarRing: { padding: 4, borderRadius: 50, marginLeft: 10 },
   actions: { flexDirection: 'row', gap: 8 },
+  switch: { flexDirection: 'row', gap: 8 },
+  bar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 17, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
   name: { fontFamily: fonts.brand, fontSize: 26, letterSpacing: -0.9 },
   handle: { fontFamily: fonts.ui, fontSize: 14 },
   bio: { fontFamily: fonts.text, fontSize: 16, lineHeight: 24 },

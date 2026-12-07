@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { imageFade } from '@/ui/motion';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -18,7 +19,7 @@ export function WorldRow({ world }: { world: World }) {
     >
       <View style={[styles.thumb, { backgroundColor: world.accent || p.surfaceRaised }]}>
         {world.coverUrl ? (
-          <Image source={{ uri: world.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={world.id} />
+          <Image transition={imageFade} source={{ uri: world.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={world.id} />
         ) : (
           <Text style={[styles.initial, { color: p.text }]}>{world.name.slice(0, 1)}</Text>
         )}

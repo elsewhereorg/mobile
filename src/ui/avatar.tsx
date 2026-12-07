@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { imageFade } from './motion';
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { Author } from '@/core/content/types';
@@ -25,7 +26,7 @@ export function Avatar({ author, size = layout.avatar }: { author: Author; size?
           recyclingKey={author.id}
           style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: p.accent }}
           contentFit="cover"
-          transition={120}
+          transition={imageFade}
           accessibilityIgnoresInvertColors
         />
       ) : (

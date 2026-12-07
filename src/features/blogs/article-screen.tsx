@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
+import { imageFade } from '@/ui/motion';
 import { router, Stack } from 'expo-router';
 import { Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
@@ -46,7 +47,7 @@ export function ArticleScreen({ slug }: { slug: string }) {
       {a.article.excerpt ? <Text style={[styles.excerpt, { color: p.textSecondary }]}>{a.article.excerpt}</Text> : null}
       <AuthorLine author={a.author} createdAt={a.createdAt} extra={`${a.article.readingTimeMinutes} min read`} size={32} />
       {a.article.coverUrl ? (
-        <Image source={{ uri: a.article.coverUrl }} style={{ width: width - layout.pageGutter * 2, aspectRatio: 16 / 9, borderRadius: layout.mediaRadius }} contentFit="cover" />
+        <Image transition={imageFade} source={{ uri: a.article.coverUrl }} style={{ width: width - layout.pageGutter * 2, aspectRatio: 16 / 9, borderRadius: layout.mediaRadius }} contentFit="cover" />
       ) : null}
       {a.bodyAst ? <ArticleBody ast={a.bodyAst} /> : <Text style={[styles.excerpt, { color: p.text }]}>{a.bodyText}</Text>}
       <Text style={[styles.foot, { color: p.textTertiary, borderTopColor: p.border }]}>

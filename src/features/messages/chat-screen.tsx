@@ -24,6 +24,7 @@ import type { ChatMessage, Conversation } from '@/core/content/social';
 import type { Author } from '@/core/content/types';
 import { appKeys, useViewer } from '@/core/query/app-queries';
 import { Avatar } from '@/ui/avatar';
+import { messageIn } from '@/ui/motion';
 import { Icon } from '@/ui/icons';
 import { fonts, usePalette } from '@/ui/theme';
 import { formatShortTime } from '../feed/format';
@@ -40,6 +41,8 @@ interface BubbleProps {
   onReply: (message: ChatMessage) => void;
   onRetry: (message: ChatMessage) => void;
 }
+
+const FRESH_MS = 4000;
 
 /** Web `.mx-bubble`, plus swipe right to reply (Telegram-style) with a haptic at the threshold. */
 const Bubble = memo(function Bubble({ message, mine, showSender, quoted, onReply, onRetry }: BubbleProps) {
@@ -73,9 +76,12 @@ const Bubble = memo(function Bubble({ message, mine, showSender, quoted, onReply
   }));
 
   const fg = mine ? p.bubbleSentText : p.text;
+  // Only a message that just arrived or was just sent eases in; history scrolling into view stays still.
+  const [mountedAt] = useState(() => Date.now());
+  const fresh = message.status === 'sending' || mountedAt - Date.parse(message.createdAt) < FRESH_MS;
   return (
     <GestureDetector gesture={pan}>
-      <View style={styles.swipeRow}>
+      <Animated.View entering={fresh ? messageIn : undefined} style={styles.swipeRow}>
         <Animated.View style={[styles.replyHint, hintStyle]}>
           <Icon name="reply" size={18} color={p.textTertiary} />
         </Animated.View>
@@ -110,7 +116,7 @@ const Bubble = memo(function Bubble({ message, mine, showSender, quoted, onReply
             </Text>
           </Pressable>
         </Animated.View>
-      </View>
+      </Animated.View>
     </GestureDetector>
   );
 });

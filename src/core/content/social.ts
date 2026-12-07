@@ -105,3 +105,32 @@ export interface AppNotification {
   readAt: string | null;
   createdAt: string;
 }
+
+/**
+ * A profile's own page, as `GET profiles/<handle>/page/` returns it. Field names follow the server
+ * (and the web app's canvas / template code) so the same design renders the same everywhere.
+ * `mode` is `standard` for the default profile; `canvas` and `code` are designs the owner made.
+ */
+export interface ProfilePage {
+  mode: 'standard' | 'canvas' | 'code';
+  /** Free-form layout (web `ProfileCanvas`); only meaningful in canvas mode. */
+  canvas: { height?: number; background?: string; background_image?: string; background_fit?: 'cover' | 'tile' | 'fixed'; layers?: ({ id: string; type: string } & Record<string, unknown>)[] };
+  custom_html: string;
+  custom_css: string;
+  title: string;
+  subtitle: string;
+  about: string;
+  links: { label: string; url: string }[];
+  owner: { handle: string; display_name: string; bio: string; avatar: string | null; cover: string | null; website: string };
+  articles: { title: string; excerpt: string; path: string | null; cover: string | null; published_at: string | null }[];
+  posts: { id: number; body: string; created_at: string }[];
+  moments: { id: number; media: string; media_type: 'image' | 'video'; caption: string; alt_text: string }[];
+}
+
+/** True when the owner published a design that replaces the default profile. An empty design falls back, as on the web. */
+export function hasCustomDesign(page: ProfilePage | null | undefined): page is ProfilePage {
+  if (!page) return false;
+  if (page.mode === 'canvas') return (page.canvas?.layers?.length ?? 0) > 0;
+  if (page.mode === 'code') return page.custom_html.trim().length > 0;
+  return false;
+}

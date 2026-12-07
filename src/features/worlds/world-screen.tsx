@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { imageFade } from '@/ui/motion';
 import { router, Stack } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -25,7 +26,7 @@ export function WorldScreen({ slug }: { slug: string }) {
   const header = (
     <View style={{ gap: 12, paddingBottom: 8 }}>
       <View style={[styles.cover, { backgroundColor: w.accent || p.surfaceRaised }]}>
-        {w.coverUrl ? <Image source={{ uri: w.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+        {w.coverUrl ? <Image transition={imageFade} source={{ uri: w.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
       </View>
       <Text style={[styles.name, { color: p.text }]}>{w.name}</Text>
       <Text style={[styles.meta, { color: p.textTertiary }]}>

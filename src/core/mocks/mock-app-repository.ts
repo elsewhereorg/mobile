@@ -14,7 +14,7 @@ import type { NodeThread } from '../api/repository';
 import type { MessageDTO, UserDTO, WorldDTO } from '../api/dto';
 import { toMessage, toProfile, toWorld } from '../api/social-adapters';
 import { nodeId, parseNodeId } from '../content/ids';
-import type { AppNotification, ChatConnection, ChatEvent, ChatMessage, Comment, Conversation, Page, Profile, World } from '../content/social';
+import type { AppNotification, ChatConnection, ChatEvent, ChatMessage, Comment, Conversation, Page, Profile, ProfilePage, World } from '../content/social';
 import {
   DEFAULT_VIEWER_STATE,
   EMPTY_METRICS,
@@ -278,6 +278,24 @@ export class MockAppRepository extends MockContentRepository implements AppRepos
     if (follow) this.following.add(profile.handle);
     else this.following.delete(profile.handle);
     return this.getProfile(profile.handle);
+  }
+
+  async getProfilePage(handle: string): Promise<ProfilePage> {
+    const p = await this.getProfile(handle);
+    return {
+      mode: 'standard',
+      canvas: {},
+      custom_html: '',
+      custom_css: '',
+      title: p.displayName,
+      subtitle: '',
+      about: p.bio,
+      links: p.website ? [{ label: 'Website', url: p.website }] : [],
+      owner: { handle: p.handle, display_name: p.displayName, bio: p.bio, avatar: p.avatarUrl, cover: p.coverUrl, website: p.website },
+      articles: [],
+      posts: [],
+      moments: [],
+    };
   }
 
   async getAuthorPosts(profile: Profile, cursor: string | null): Promise<NodePage> {

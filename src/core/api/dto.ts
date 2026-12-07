@@ -211,6 +211,22 @@ export interface PublicProfileDTO {
   created_at: IsoDate;
 }
 
+/** core.PublicStudioSiteSerializer (GET profiles/<handle>/page/). Only the fields the app uses. */
+export interface StudioSiteDTO {
+  title?: string;
+  subtitle?: string;
+  about?: string;
+  custom_css?: string;
+  custom_html?: string;
+  mode?: 'standard' | 'canvas' | 'code';
+  canvas?: Record<string, unknown> | null;
+  links?: { label: string; url: string }[];
+  owner: { handle: string; display_name: string; bio: string; avatar: string | null; cover: string | null; website: string };
+  articles?: { title: string; excerpt: string; path?: string | null; cover?: string | null; published_at: string | null }[];
+  posts?: { id: number; body: string; created_at: string }[];
+  moments?: { id: number; media: string; media_type: 'image' | 'video'; caption: string; alt_text: string }[];
+}
+
 /** accounts.CurrentUserSerializer (GET/PATCH auth/me/) */
 export interface CurrentUserDTO extends UserDTO {
   email_verified?: boolean;

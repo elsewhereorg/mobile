@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { imageFade } from '@/ui/motion';
 import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -64,7 +65,7 @@ export const ArticleCard = memo(function ArticleCard({ node }: { node: ArticleNo
             recyclingKey={article.coverUrl}
             style={StyleSheet.absoluteFill}
             contentFit="cover"
-            transition={150}
+            transition={imageFade}
           />
         ) : (
           <Text style={[styles.coverInitial, { color: p.textTertiary }]}>
