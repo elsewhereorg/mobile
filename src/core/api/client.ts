@@ -47,6 +47,8 @@ export interface RequestOptions {
   signal?: AbortSignal;
   /** Internal: set on the retry after a token refresh. */
   isRetry?: boolean;
+  /** Don't refresh the session and retry on 401, e.g. for a request made with an explicit, older credential. */
+  skipAuthRefresh?: boolean;
 }
 
 export interface ApiClientOptions {
@@ -133,7 +135,9 @@ export class ApiClient {
   async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
     const { method = 'GET', query, body, signal } = options;
     const headers: Record<string, string> = { Accept: 'application/json', ...this.defaultHeaders, ...options.headers };
-    const token = await this.getAccessToken();
+    // An explicit Authorization header (a specific, possibly older credential) wins over the current session's.
+    const explicitAuth = Object.keys(options.headers ?? {}).some((k) => k.toLowerCase() === 'authorization');
+    const token = explicitAuth ? null : await this.getAccessToken();
     if (token) headers.Authorization = `Bearer ${token}`;
     const multipart = isFormData(body);
     if (body !== undefined && !multipart) headers['Content-Type'] = 'application/json';
@@ -153,7 +157,7 @@ export class ApiClient {
       throw new ApiError(0, path, null);
     }
 
-    if (res.status === 401 && token && !options.isRetry && this.onUnauthorized) {
+    if (res.status === 401 && token && !options.isRetry && !options.skipAuthRefresh && this.onUnauthorized) {
       if (await this.onUnauthorized()) return this.request<T>(path, { ...options, isRetry: true });
     }
 

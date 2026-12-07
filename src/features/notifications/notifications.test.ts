@@ -113,6 +113,7 @@ describe('HttpAppRepository notifications and push', () => {
     tokens.set('jwt-1');
     const repo = new HttpAppRepository(new ApiClient({ baseUrl: 'https://api.test', fetchImpl, getAccessToken: tokens.get }), tokens);
 
+    repo.pushSignOutWaitMs = 10;
     const registering = repo.registerPushDevice({ token: device.token, platform: 'ios', installId: null });
     await repo.signOut();
     expect(tokens.get()).toBeNull();
@@ -122,6 +123,50 @@ describe('HttpAppRepository notifications and push', () => {
     await registering;
     const disable = calls.find((c) => c.key.startsWith('DELETE'));
     expect(disable).toEqual({ key: `DELETE push-devices/${encodeURIComponent(device.token)}/`, auth: 'Bearer jwt-1' });
+  });
+
+  function gated() {
+    const calls: { key: string; auth: string | undefined }[] = [];
+    let answer: () => void = () => {};
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const fetchImpl: FetchLike = async (url, init) => {
+      const key = `${init?.method ?? 'GET'} ${url.replace('https://api.test/api/v1/', '')}`;
+      calls.push({ key, auth: (init?.headers as Record<string, string> | undefined)?.Authorization });
+      if (key === 'POST push-devices/') {
+        await answered;
+        return new Response(JSON.stringify(device), { status: 201 });
+      }
+      return new Response(JSON.stringify(key === 'GET auth/csrf/' ? { csrfToken: 'c' } : {}), { status: 200 });
+    };
+    const tokens = new TokenStore();
+    tokens.set('jwt-a');
+    const repo = new HttpAppRepository(new ApiClient({ baseUrl: 'https://api.test', fetchImpl, getAccessToken: tokens.get }), tokens);
+    return { calls, repo, tokens, answer };
+  }
+
+  test('a registration that lands during the sign-out wait is disabled before logout', async () => {
+    const { calls, repo, answer } = gated();
+    const registering = repo.registerPushDevice({ token: device.token, platform: 'ios', installId: null });
+    setTimeout(answer, 5);
+    await repo.signOut();
+    await registering;
+    const keys = calls.map((c) => c.key);
+    const disable = keys.indexOf(`DELETE push-devices/${encodeURIComponent(device.token)}/`);
+    expect(disable).toBeGreaterThan(-1);
+    expect(disable).toBeLessThan(keys.indexOf('POST auth/logout/'));
+  });
+
+  test('a late registration leaves the token alone once someone else has signed in', async () => {
+    const { calls, repo, tokens, answer } = gated();
+    repo.pushSignOutWaitMs = 10;
+    const registering = repo.registerPushDevice({ token: device.token, platform: 'ios', installId: null });
+    await repo.signOut();
+    tokens.set('jwt-b');
+    answer();
+    await registering;
+    expect(calls.some((c) => c.key.startsWith('DELETE'))).toBe(false);
   });
 
   test('a registration that never answers does not block sign-out', async () => {
